@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-11-30
+
 ### Fixed
 - Stitch then fit with the tail model, the tile-fit consensus, the pooled series fit, Fit ROI Decay and the phasor-cursor fit ignored the fit window, the exclusion bands and the IRF shift bound from Expert Settings and the CLI. They now use them, as the single-FOV, batch, timelapse and z-stack fits already did. Fits with the defaults are unchanged. `fitter_version` goes to 28.
 - The torch and MLX backends solved the fixed-tau amplitudes as least squares with negative values set to zero, which isn't NNLS: when one amplitude wants to go negative, the others are left where the negative fit put them. They now solve every column subset and keep the best one that is non-negative, which matches `scipy.optimize.nnls` to 1e-6 on test data. On a synthetic two-component image on an RTX A5000 the CPU and the GPU disagreed by more than one count on 44 % of pixels before and 1.5 % after, and on a 512×512 pigskin tissue image on MLX on none of 261,883 pixels after. On the 40 known-truth bi- and tri-exponential images at 1,000 and 10,000 photons per pixel nothing changed, since no amplitude wants to go negative there. This affects `--estimator nnls`, and fits where the Poisson estimator falls back to the projection (a time-varying background or pile-up correction).
