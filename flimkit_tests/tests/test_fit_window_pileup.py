@@ -46,7 +46,6 @@ class TestApplyPileup:
         true = _decay(total=3e5)
         n_sync = 1_000_000
         piled = apply_pileup(true, n_sync)
-        # pile-up eats late photons, so counts drop and the tail is suppressed hardest
         assert piled.sum() < true.sum()
         assert (piled[-20:].sum() / true[-20:].sum()) < (piled[:20].sum() / true[:20].sum())
 
@@ -56,7 +55,6 @@ class TestApplyPileup:
         assert abs(piled.sum() / true.sum() - 1.0) < 0.01
 
     def test_needs_full_length_model(self):
-        # bin i depends on the cumulative rate before it, so slicing first is wrong
         true = _decay()
         n_sync = 1_000_000
         w = np.arange(20, N)
@@ -99,8 +97,6 @@ class TestBuildFitIdx:
         assert bins_from_ns(RES * 1e9 * 10, RES) == 10
 
 class TestExclusionBandInFit:
-    # an unmodelled reflection is a fixed fraction of signal, so its chi2
-    # contribution grows linearly with photon count; excluding it flattens that
     def _synth(self, total, seed):
         t = np.arange(N) * RES * 1e9
         irf = np.exp(-0.5 * ((t - 1.0) / 0.15) ** 2); irf /= irf.sum()
@@ -154,25 +150,35 @@ class TestExclusionBandInFit:
         assert out[1] < out[0]
 
 
+@pytest.mark.parametrize('dist_type, target', [
+    ('tail', 'fit_summed_tail'), ('gaussian', 'fit_summed_dist'), ('discrete', 'fit_summed')])
+def test_summed_fit_dispatch_propagates_fit_window(monkeypatch, dist_type, target):
+    import flimkit.interactive as interactive
+    from types import SimpleNamespace
+    seen = {}
+    def fake(*a, **kw):
+        seen.update(kw)
+        return None, {}
+    monkeypatch.setattr(interactive, target, fake)
+    args = SimpleNamespace(dist_type=dist_type, nexp=1, tau_min=0.1, tau_max=10.0, optimizer='de',
+                           restarts=1, de_population=5, de_maxiter=10, workers=1, no_polish=True,
+                           fit_start_ns=1.0, fit_end_ns=9.0, exclude_ns='4-5')
+    interactive.runSummedFit(args, np.ones(N), RES, N, np.ones(N), False, True, False, 3.0)
+    assert seen['fit_start_ns'] == 1.0
+    assert seen['fit_end_ns'] == 9.0
+    assert seen['exclude_ns'] == [(4.0, 5.0)]
+
 def test_interactive_distribution_calls_propagate_fit_window():
     import flimkit.interactive as interactive
 
     tree = ast.parse(Path(interactive.__file__).read_text())
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    summed_calls = [
-        node for node in calls
-        if isinstance(node.func, ast.Name) and node.func.id == 'fit_summed_dist'
-    ]
     pixel_calls = [
         node for node in calls
         if isinstance(node.func, ast.Name) and node.func.id == 'fit_per_pixel_dist'
     ]
 
-    assert len(summed_calls) == 2
     assert len(pixel_calls) == 2
-    for node in summed_calls:
-        keywords = {keyword.arg for keyword in node.keywords}
-        assert {'fit_start_ns', 'fit_end_ns', 'exclude_ns'} <= keywords
     for node in pixel_calls:
         keywords = {keyword.arg for keyword in node.keywords}
         assert 'fit_idx' in keywords

@@ -646,6 +646,7 @@ def pool_series_decay(ptu_dir, index, args, stride=10, rotate_tiles=True,
                       verbose=True, cancel_event=None):
     from .reader import PTUFile
     from ...FLIM.fitters import fit_summed
+    from ...FLIM.batch import _window_kwargs
     from ...FLIM.fit_tools import resolve_rep_period_ns
     from ...FLIM.bg_tools import tvb_from_decay
     from ...configs import (
@@ -732,6 +733,7 @@ def pool_series_decay(ptu_dir, index, args, stride=10, rotate_tiles=True,
         tvb_profile = _tvb_pooled,
         fit_tvb = _fit_tvb,
         bootstrap = getattr(args, 'bootstrap', 0),
+        **_window_kwargs(args),
         rep_period_ns=resolve_rep_period_ns(getattr(args, 'rep_period_ns', None), ptu),
     )
     if verbose:
@@ -947,6 +949,7 @@ def fit_flim_tiles(
 ):
     from .reader import PTUFile
     from ...FLIM.fitters import fit_summed, fit_per_pixel
+    from ...FLIM.batch import _window_kwargs
     from ...FLIM.fit_tools import resolve_rep_period_ns
     from ...FLIM.bg_tools import tvb_from_decay
     from ...configs import (
@@ -1122,6 +1125,7 @@ def fit_flim_tiles(
             tvb_profile = _tvb_pooled,
             fit_tvb = _fit_tvb,
             bootstrap = getattr(args, 'bootstrap', 0),
+            **_window_kwargs(args),
             rep_period_ns=resolve_rep_period_ns(getattr(args, 'rep_period_ns', None), ptu),
         )
     consensus_taus_ns = global_summary['taus_ns']

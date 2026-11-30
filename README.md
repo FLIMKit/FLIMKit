@@ -104,7 +104,7 @@ docker run -d \
   alex1075/flimkit:latest
 ```
 
-Then open http://localhost:14500 and log in as `flimkit` with that password.
+Then open http://localhost:14500 and log in as `flimkit` with that password. The image won't start without a password.
 
 The images are built in [flimkit-docker](https://github.com/FLIMKit/flimkit-docker), which lists the tags (Cellpose, CUDA, ROCm, the noVNC desktop and the headless bridge images), the settings, the compose file for a TrueNAS SCALE custom app, and how to build one yourself.
 

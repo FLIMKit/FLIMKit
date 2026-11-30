@@ -765,9 +765,8 @@ class FOVPreviewPanel:
             session_file = ptu_path.parent / f'{ptu_path.stem}.roi_session.npz'
             if not session_file.exists():
                 return
-            existing_data = np.load(session_file, allow_pickle=True)
-            session_data = {key: existing_data[key].item() if existing_data[key].ndim == 0 else existing_data[key]
-                           for key in existing_data.files}
+            from flimkit.utils.session import load_session_npz
+            session_data = {k: v.item() if v.ndim == 0 else v for k, v in load_session_npz(session_file).items()}
             session_data['fov_color_scale'] = json.dumps(self._flim_color_scale)
             session_data['fov_intensity_scale'] = json.dumps(self._int_display)
             np.savez_compressed(session_file, **session_data)
@@ -785,9 +784,8 @@ class FOVPreviewPanel:
             ptu_path = Path(self._ptu_path)
             session_file = ptu_path.parent / f'{ptu_path.stem}.roi_session.npz'
             if session_file.exists():
-                existing_data = np.load(session_file, allow_pickle=True)
-                session_data = {key: existing_data[key].item() if existing_data[key].ndim == 0 else existing_data[key]
-                               for key in existing_data.files}
+                from flimkit.utils.session import load_session_npz
+                session_data = {k: v.item() if v.ndim == 0 else v for k, v in load_session_npz(session_file).items()}
             else:
                 session_data = {
                     'timestamp': datetime.now().isoformat(),

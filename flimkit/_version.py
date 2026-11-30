@@ -1,5 +1,5 @@
 __version__ = '0.15.0'
-fitter_version = '27'
+fitter_version = '28'
 app_name = 'FLIMKitDEV' if '+dev' in __version__ else 'FLIMKit'
 
 roadmap = '''Flim program roadmap:

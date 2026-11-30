@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+- Stitch then fit with the tail model, the tile-fit consensus, the pooled series fit, Fit ROI Decay and the phasor-cursor fit ignored the fit window, the exclusion bands and the IRF shift bound from Expert Settings and the CLI. They now use them, as the single-FOV, batch, timelapse and z-stack fits already did. Fits with the defaults are unchanged. `fitter_version` goes to 28.
+- The torch and MLX backends solved the fixed-tau amplitudes as least squares with negative values set to zero, which isn't NNLS: when one amplitude wants to go negative, the others are left where the negative fit put them. They now solve every column subset and keep the best one that is non-negative, which matches `scipy.optimize.nnls` to 1e-6 on test data. On a synthetic two-component image on an RTX A5000 the CPU and the GPU disagreed by more than one count on 44 % of pixels before and 1.5 % after, and on a 512×512 pigskin tissue image on MLX on none of 261,883 pixels after. On the 40 known-truth bi- and tri-exponential images at 1,000 and 10,000 photons per pixel nothing changed, since no amplitude wants to go negative there. This affects `--estimator nnls`, and fits where the Poisson estimator falls back to the projection (a time-varying background or pile-up correction).
+- `project.json` and `~/.flimkit/config.json` are written to a temporary file and moved into place, so a crash mid-write no longer leaves a cut-off file. A file that can't be read is copied to `.bak` before FLIMKit carries on, rather than being overwritten on the next save. A `project.json` written by a newer FLIMKit keeps its scans in an older one instead of dropping them all.
+
+### Security
+- Session files (`.roi_session.npz`) are opened with `allow_pickle=False`. A crafted session next to a data file could run code when the file was opened. Sessions are saved without Python objects from now on. A session saved by an earlier version stored its fit summary table as Python objects, so that table is now rebuilt from the saved fit summary instead; on 32 sessions from earlier versions the rebuilt table matched the saved one row for row.
+
 ## [0.15.0] - 2026-11-07
 
 ### Fixed

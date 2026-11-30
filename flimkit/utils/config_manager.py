@@ -1,6 +1,7 @@
 import json
 import os
 import copy
+import shutil
 
 _CONFIG_DIR = os.path.join(os.path.expanduser('~'), '.flimkit')
 _CONFIG_FILE = os.path.join(_CONFIG_DIR, 'config.json')
@@ -27,7 +28,6 @@ _DEFAULTS = {
     },
 }
 
-
 class ConfigManager:
 
     def __init__(self):
@@ -35,17 +35,13 @@ class ConfigManager:
         self._project: dict = {}
         self._load()
 
-
     def get(self, dotted_key: str, default=None):
         section, _, key = dotted_key.partition('.')
         if not key:
-            # whole-section request
             merged = copy.deepcopy(_DEFAULTS.get(section, {}))
             merged.update(self._global.get(section, {}))
             merged.update(self._project.get(section, {}))
             return merged
-
-        # Per-key lookup with layered fallback
         if section in self._project and key in self._project[section]:
             return self._project[section][key]
         if section in self._global and key in self._global[section]:
@@ -81,9 +77,7 @@ class ConfigManager:
     def get_project_overrides(self) -> dict:
         return copy.deepcopy(self._project)
 
-
     def _load(self):
-        # Also migrate old YAML config if it exists
         yaml_path = os.path.join(_CONFIG_DIR, 'config.yaml')
         if not os.path.exists(_CONFIG_FILE) and os.path.exists(yaml_path):
             try:
@@ -104,16 +98,18 @@ class ConfigManager:
                 data = json.load(f)
             self._global = data if isinstance(data, dict) else {}
         except Exception as exc:
-            print(f"[Config] Warning: could not read {_CONFIG_FILE}: {exc}")
+            shutil.copy2(_CONFIG_FILE, _CONFIG_FILE + '.bak')
+            print(f'[Config] Warning: could not read {_CONFIG_FILE} ({exc}); kept a copy as {_CONFIG_FILE}.bak')
             self._global = {}
 
     def save(self):
         os.makedirs(_CONFIG_DIR, exist_ok=True)
-        with open(_CONFIG_FILE, 'w') as f:
+        tmp = _CONFIG_FILE + '.tmp'
+        with open(tmp, 'w') as f:
             json.dump(self._global, f, indent=2)
+        os.replace(tmp, _CONFIG_FILE)
 
     def reload(self):
         self._load()
-
 
 cfg = ConfigManager()

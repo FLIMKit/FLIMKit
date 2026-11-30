@@ -1,5 +1,5 @@
 import numpy as np
-from flimkit.GPU._base import _BackendMixin, fit_window, pixel_blocks
+from flimkit.GPU._base import _BackendMixin, fit_window, pixel_blocks, pick_nnls, subset_solvers
 from flimkit.FLIM.fit_tools import (calibrated_chi2, distribution_dof,
                                     estimate_bg, coates_pileup_correction)
 
@@ -49,11 +49,16 @@ class MLXBackend(_BackendMixin):
             B_col = B_col if win is None else B_col[win]
             A_aug = np.column_stack(
                 [A, B_col, np.ones(A.shape[0], dtype=np.float32)]).astype(np.float32)
-            A_pinv_mx = mx.linalg.pinv(mx.array(A_aug), stream=mx.cpu)
+            flat, gram = subset_solvers(A_aug)
         else:
-            A_pinv_mx = mx.linalg.pinv(mx.array(A.astype(np.float32)), stream=mx.cpu)
+            flat, gram = subset_solvers(A)
+        solvers_mx = mx.array(flat.T.astype(np.float32))
+        def nnls(data):
+            c_mx = mx.array(data) @ solvers_mx
+            mx.eval(c_mx)
+            return pick_nnls(np.array(c_mx), gram)
         n_fit = A.shape[0]
-        for first, last in pixel_blocks(valid_idx.size, 4 * (2 * n_bins + n_fit + n_exp),
+        for first, last in pixel_blocks(valid_idx.size, 4 * (2 * n_bins + n_fit + flat.shape[0]),
                                         budget=self.block_bytes()):
             block = valid_idx[first:last]
             decay = raw[block].astype(np.float32)
@@ -63,9 +68,7 @@ class MLXBackend(_BackendMixin):
                 if correct_pileup and n_sync_px > 0:
                     for row in range(data_in.shape[0]):
                         data_in[row] = coates_pileup_correction(data_in[row], n_sync_px)
-                coeffs_mx = mx.maximum(mx.array(data_in) @ A_pinv_mx.T, 0.0)
-                mx.eval(coeffs_mx)
-                coeffs = np.array(coeffs_mx)
+                coeffs = nnls(data_in)
                 amps = coeffs[:, :n_exp]
                 tvb = coeffs[:, n_exp]
                 bg = coeffs[:, n_exp + 1]
@@ -77,9 +80,7 @@ class MLXBackend(_BackendMixin):
                 if correct_pileup and n_sync_px > 0:
                     for row in range(corrected.shape[0]):
                         corrected[row] = coates_pileup_correction(corrected[row], n_sync_px)
-                amps_mx = mx.maximum(mx.array(corrected) @ A_pinv_mx.T, 0.0)
-                mx.eval(amps_mx)
-                amps = np.array(amps_mx)
+                amps = nnls(corrected)
                 tvb = None
                 decay_fit = decay if win is None else decay[:, win]
             self._scatter_fixed_tau(
