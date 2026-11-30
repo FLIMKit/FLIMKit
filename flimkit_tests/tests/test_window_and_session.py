@@ -16,7 +16,10 @@ def test_fit_flim_tiles_passes_fit_window(tmp_path, monkeypatch):
     def fake_fit_summed(*a, **kw):
         raise _Captured(kw)
     monkeypatch.setattr(fitters, 'fit_summed', fake_fit_summed)
-    args = SimpleNamespace(nexp=1, fit_start_ns=1.0, fit_end_ns=20.0, exclude_ns='5-6', irf_shift_bins=3)
+    irf_path = tmp_path / 'irf.npy'
+    np.save(irf_path, np.exp(-0.5 * ((np.arange(64) - 10) / 2.0) ** 2))
+    args = SimpleNamespace(nexp=1, fit_start_ns=1.0, fit_end_ns=20.0, exclude_ns='5-6', irf_shift_bins=3,
+                           machine_irf=str(irf_path))
     with pytest.raises(_Captured) as got:
         fit_flim_tiles(xlif, ptu_dir, tmp_path / 'out', args, ptu_basename='R 2', verbose=False)
     kw = got.value.args[0]
