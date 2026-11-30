@@ -473,3 +473,41 @@ class TestDistPerPixelCPU:
         for key in ('tau_center_1', 'width_1', 'alpha_1', 'tvb_scale',
                     'chi2_r', 'calibrated_chi2_r'):
             np.testing.assert_allclose(clean[key], with_reflection[key], rtol=1e-6)
+
+
+def test_per_pixel_two_component_dist_moves_from_a_wrong_start():
+    from flimkit.synth import build_decay
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    comps = ((0.6, 0.1, 0.5), (4.0, 0.4, 0.5))
+    taus, amps = [], []
+    for c, sg, a in comps:
+        t = np.linspace(c - 4 * sg, c + 4 * sg, 61)
+        w = np.exp(-0.5 * ((t - c) / sg) ** 2)
+        taus.extend(t)
+        amps.extend(a * w / w.sum())
+    expected, irf, truth = build_decay(taus, amps, n_bins=2000, tcspc_res_ns=0.025,
+                                       irf_fwhm_ns=0.15, irf_center_ns=2.0, n_photons=1e5)
+    rng = np.random.default_rng(7)
+    stack = rng.poisson(np.broadcast_to(expected, (3, 3, expected.size))).astype(np.float32)
+    res = 0.025e-9
+    popt = np.array([0.6e-9 * 1.2, 4.0e-9 * 1.2, 0.1e-9, 0.4e-9, 1.0, 1.0, 0.0, 0.0])
+    m = fit_per_pixel_dist(stack, res, 2000, irf, popt, 2, 'gaussian', fit_bg=True, min_photons=10,
+                           tau_min_ns=0.1, tau_max_ns=15.0, use_gpu=False)
+    centres = sorted([float(np.nanmedian(m['tau_center_1'])), float(np.nanmedian(m['tau_center_2']))])
+    assert abs(centres[0] - 0.6) < 0.05
+    assert abs(centres[1] - 4.0) < 0.1
+
+
+def test_lm_multistart_dist_fit_converges():
+    from flimkit.synth import build_decay
+    from flimkit.FLIM.fitters import fit_summed_dist
+    t = np.linspace(2.0 - 1.2, 2.0 + 1.2, 81)
+    w = np.exp(-0.5 * ((t - 2.0) / 0.3) ** 2)
+    expected, irf, _ = build_decay(t, w / w.sum(), n_bins=2000, tcspc_res_ns=0.025,
+                                   irf_fwhm_ns=0.15, irf_center_ns=2.0, n_photons=1e6)
+    decay = np.random.default_rng(3).poisson(expected).astype(float)
+    _, s = fit_summed_dist(decay, 0.025e-9, 2000, irf, 1, 'gaussian', True, False, 0.1, 15.0,
+                           optimizer='lm_multistart', n_restarts=3, workers=1)
+    width = np.atleast_1d(s.get('widths_ns', s.get('sigmas_ns')))[0]
+    assert abs(s['tau_centers_ns'][0] - 2.0) < 0.02
+    assert abs(width - 0.3) < 0.03
