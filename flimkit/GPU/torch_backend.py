@@ -1,7 +1,7 @@
 import threading
 
 import numpy as np
-from flimkit.GPU._base import (_BackendMixin, fit_window, pixel_blocks,
+from flimkit.GPU._base import (_BackendMixin, fit_window, pixel_blocks, pick_nnls, subset_solvers,
                                gpu_block_bytes, CUDA_BLOCK_BYTES)
 from flimkit.FLIM.fit_tools import (TAU_FIT_UNIT_S, calibrated_chi2,
                                     calibrated_from_terms, distribution_dof,
@@ -152,17 +152,19 @@ class TorchBackend(_BackendMixin):
             B_col = B_col if win is None else B_col[win]
             A_aug = np.column_stack(
                 [A, B_col, np.ones(A.shape[0], dtype=np.float32)]).astype(np.float32)
-            A_pinv = torch.linalg.pinv(torch.as_tensor(A_aug, device='cpu')).to(self.device)
+            flat, gram = subset_solvers(A_aug)
         else:
-            A_cpu = torch.as_tensor(A, dtype=torch.float32, device='cpu')
-            A_pinv = torch.linalg.pinv(A_cpu).to(self.device)
+            flat, gram = subset_solvers(A)
+        solvers_t = torch.as_tensor(flat.astype(np.float32), device=self.device)
+        def nnls(data_t):
+            return pick_nnls(self._matmul_full_precision(data_t, solvers_t.T).cpu().numpy(), gram)
         n_fit = A.shape[0]
         on_device = (not with_tvb and not (correct_pileup and n_sync_px > 0)
                      and self.device.type == 'cuda')
         if on_device:
             A_exact = torch.as_tensor(A, dtype=torch.float64, device=self.device)
             win_t = None if win is None else torch.as_tensor(win, device=self.device)
-        for first, last in pixel_blocks(valid_idx.size, 4 * (2 * n_bins + n_fit + n_exp),
+        for first, last in pixel_blocks(valid_idx.size, 4 * (2 * n_bins + n_fit + flat.shape[0]),
                                         budget=self.block_bytes()):
             block = valid_idx[first:last]
             decay = raw[block].astype(np.float32)
@@ -175,8 +177,8 @@ class TorchBackend(_BackendMixin):
                 if win_t is not None:
                     corr_t = corr_t[:, win_t]
                     decay_t = decay_t[:, win_t]
-                amps_t = torch.clamp(corr_t @ A_pinv.T, min=0.0)
-                amps = amps_t.cpu().numpy()
+                amps = nnls(corr_t)
+                amps_t = torch.as_tensor(amps.astype(np.float32), device=self.device)
                 tvb = None
                 decay_fit = None
                 chi2_parts = self._chi2_terms_device(decay_t, amps_t, A_exact, bg_t)
@@ -186,7 +188,7 @@ class TorchBackend(_BackendMixin):
                     for row in range(data_in.shape[0]):
                         data_in[row] = coates_pileup_correction(data_in[row], n_sync_px)
                 data_t = torch.as_tensor(data_in, dtype=torch.float32, device=self.device)
-                coeffs = torch.clamp(data_t @ A_pinv.T, min=0.0).cpu().numpy()
+                coeffs = nnls(data_t)
                 amps = coeffs[:, :n_exp]
                 tvb = coeffs[:, n_exp]
                 bg = coeffs[:, n_exp + 1]
@@ -199,7 +201,7 @@ class TorchBackend(_BackendMixin):
                     for row in range(corrected.shape[0]):
                         corrected[row] = coates_pileup_correction(corrected[row], n_sync_px)
                 data_t = torch.as_tensor(corrected, dtype=torch.float32, device=self.device)
-                amps = torch.clamp(data_t @ A_pinv.T, min=0.0).cpu().numpy()
+                amps = nnls(data_t)
                 tvb = None
                 decay_fit = decay if win is None else decay[:, win]
             self._scatter_fixed_tau(

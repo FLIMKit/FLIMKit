@@ -2,6 +2,22 @@ import json
 import re
 import numpy as np
 
+def load_session_npz(path):
+    data = np.load(path, allow_pickle=False)
+    out = {}
+    for key in data.files:
+        try:
+            out[key] = data[key]
+        except ValueError:
+            print(f'[Session] {key} in {path} was saved as a Python object by an older FLIMKit and is skipped. Save the session again to keep it.')
+    return out
+
+def plain_array(value):
+    arr = np.asarray(value)
+    if arr.dtype == object:
+        arr = np.asarray([str(v) for v in arr.ravel()]).reshape(arr.shape)
+    return arr
+
 def _reconstruct_dict_from_session(session_data: dict, key: str) -> dict:
     result = {}
     json_str = session_data.get(f'{key}_json')
@@ -21,15 +37,11 @@ def _reconstruct_dict_from_session(session_data: dict, key: str) -> dict:
 def _safe_array_from_json(value) -> np.ndarray:
     if isinstance(value, np.ndarray):
         return value
-    if isinstance(value, (bytes, np.ndarray)):
-        if hasattr(value, 'item'):
-            value = value.item()
-        else:
-            value = value.decode() if isinstance(value, bytes) else str(value)
+    if isinstance(value, bytes):
+        value = value.decode()
     if isinstance(value, str):
         try:
             value = re.sub(r'\s+', ' ', value.strip())
-            value = value.replace('e+', 'e+').replace('e-', 'e-')
             return np.fromstring(value.strip('[]'), sep=' ')
         except Exception:
             pass

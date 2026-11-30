@@ -4,6 +4,25 @@ from ..FLIM.fit_tools import (TAU_FIT_UNIT_S, calibrated_chi2,
                              calibrated_from_terms, chi2_terms)
 from ..FLIM.models import reconvolution_model
 
+def subset_solvers(A):
+    A = np.asarray(A, dtype=np.float64)
+    n_bins, n_cols = A.shape
+    masks = [tuple(i for i in range(n_cols) if m & (1 << i)) for m in range(1, 1 << n_cols)]
+    solvers = np.zeros((len(masks), n_cols, n_bins))
+    for k, cols in enumerate(masks):
+        solvers[k, cols, :] = np.linalg.pinv(A[:, cols])
+    return solvers.reshape(len(masks) * n_cols, n_bins), A.T @ A
+
+def pick_nnls(c, gram):
+    n_cols = gram.shape[0]
+    c = np.asarray(c, dtype=np.float64).reshape(c.shape[0], -1, n_cols)
+    val = np.einsum('psi,psi->ps', c @ gram, c)
+    val = np.where(np.all(c >= 0.0, axis=2), val, -np.inf)
+    best = np.argmax(val, axis=1)
+    rows = np.arange(c.shape[0])
+    out = c[rows, best]
+    return np.where((val[rows, best] > 0.0)[:, None], out, 0.0)
+
 def fit_window(fit_idx, n_bins):
     if fit_idx is None:
         return None
@@ -345,7 +364,6 @@ class _BackendMixin:
                         full_p, tcspc_res, n_bins, irf_array,
                         n_exp, bg_b, False, False, False,
                         n_sync=n_sync_model)
-                # Poisson deviance residuals (sum of squares = 2 * Poisson negative log-likelihood ratio)
                 m_ = model if win is None else model[win]
                 d_ = decay_b if win is None else decay_b[win]
                 m_ = np.maximum(m_, 1e-12)

@@ -5,7 +5,7 @@ import matplotlib
 import argparse
 from flimkit.formats import FLIMFile
 from flimkit.FLIM.irf_tools import gaussian_irf_from_fwhm, irf_from_scatter_ptu, irf_from_pck, irf_from_measured_file, irf_from_xlsx, irf_from_xlsx_analytical, estimate_irf_from_decay_parametric, estimate_irf_from_decay_raw, reconstruct_irf_from_decay, compare_irfs, machine_irf_prompt
-from flimkit.FLIM.fitters import fit_summed, fit_per_pixel, fit_summed_tail, MIN_PHOTONS_PERPIX, DEFAULT_BOOTSTRAP
+from flimkit.FLIM.fitters import fit_per_pixel, MIN_PHOTONS_PERPIX, DEFAULT_BOOTSTRAP
 from flimkit.FLIM.fit_tools import resolve_rep_period_ns
 from flimkit.utils.plotting import plot_summed, plot_pixel_maps, plot_lifetime_histogram
 from flimkit.utils.misc import print_summary
@@ -15,7 +15,7 @@ from flimkit.image.tools import make_intensity_image, apply_intensity_threshold,
 from flimkit.utils.enhanced_outputs import save_weighted_tau_images, save_individual_tau_maps
 from flimkit.utils.export_png import flim_field_area_um2
 from flimkit.configs import *
-from flimkit.interactive import _load_machine_irf_prompt, parse_exclude_ns
+from flimkit.interactive import _load_machine_irf_prompt, runSummedFit
 from flimkit._version import fitter_version
 
 warnings.filterwarnings('ignore')
@@ -303,46 +303,8 @@ def single_FOV_flim_fit_cli():
     global_summary = None
     _tail_fit = args.fit_model == 'tail'
     def _run_summed():
-        if _tail_fit:
-            return fit_summed_tail(
-                decay, ptu.tcspc_res, ptu.n_bins,
-                fit_bg, args.nexp, args.tau_min, args.tau_max,
-                fit_t0=args.fit_t0,
-                optimizer=args.optimizer,
-                n_restarts=args.restarts,
-                de_popsize=args.de_population,
-                de_maxiter=args.de_maxiter,
-                workers=args.workers,
-                n_starts=args.n_starts, seed=args.seed,
-                polish=not args.no_polish,
-                cost_function=args.cost_function,
-                bootstrap=args.bootstrap,
-                tvb_profile=tvb_profile, fit_tvb=fit_tvb,
-                fit_start_ns=args.fit_start_ns,
-                fit_end_ns=args.fit_end_ns,
-                exclude_ns=parse_exclude_ns(args.exclude_ns),
-                rep_period_ns=args.rep_period_ns,
-            )
-        return fit_summed(
-            decay, ptu.tcspc_res, ptu.n_bins,
-            irf_prompt, has_tail, fit_bg, fit_sigma,
-            args.nexp, args.tau_min, args.tau_max,
-            optimizer=args.optimizer,
-            n_restarts=args.restarts,
-            de_popsize=args.de_population,
-            de_maxiter=args.de_maxiter,
-            workers=args.workers,
-            n_starts=args.n_starts, seed=args.seed,
-            polish=not args.no_polish,
-            cost_function=args.cost_function,
-            bootstrap=args.bootstrap,
-            sigma_max=sigma_max,
-            tvb_profile=tvb_profile, fit_tvb=fit_tvb,
-            fit_start_ns=args.fit_start_ns,
-            fit_end_ns=args.fit_end_ns,
-            exclude_ns=parse_exclude_ns(args.exclude_ns),
-            rep_period_ns=args.rep_period_ns,
-        )
+        return runSummedFit(args, decay, ptu.tcspc_res, ptu.n_bins, irf_prompt,
+                            has_tail, fit_bg, fit_sigma, sigma_max, tvb_profile)
     if args.mode in ('summed', 'both'):
         print(f'\n[5] Summed decay fit  ({args.nexp}-exp'
               f"{' tail' if _tail_fit else ''}, optimizer={args.optimizer})")
