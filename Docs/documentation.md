@@ -1,6 +1,6 @@
 # FLIMKit Documentation
 
-> **v0.15.0** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
+> **v0.15.1** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
 
 > **Warning:** Active development. Cross-validate results with other software before drawing conclusions.
 
@@ -76,6 +76,7 @@ FLIMKit auto-detects the file type and routes everything through one loader (`FL
 | ImSpector FLIM TIFF | `.tif`, `.tiff` (sniffed) | Fitting + phasor | [`tifffile`](https://github.com/cgohlke/tifffile) | Upstream |
 | ISS Vista TDFLIM | `.iss-tdflim`, `.tdflim` | Fitting + phasor | [`lfdfiles`](https://github.com/cgohlke/lfdfiles) | Upstream |
 | FLIM LABS imaging | `.json` (sniffed) | Fitting + phasor | [`phasorpy`](https://github.com/phasorpy/phasorpy) | Upstream |
+| ICS v2 TCSPC cube (LIFTOFF) | `.ics` (sniffed) | Fitting + phasor | FLIMKit (from ICS spec) | **No** |
 | ISS time-tag | `.tagtime`, `.tagchannel`, `.tagdecay` | Fitting + phasor | FLIMKit (from ISS spec) | **No** |
 | ISS FD-FLIM | `.ifli` | Phasor only | [`lfdfiles`](https://github.com/cgohlke/lfdfiles) | Upstream |
 | SimFCS referenced | `.ref`, `.r64` | Phasor only | [`lfdfiles`](https://github.com/cgohlke/lfdfiles) | Upstream (no frequency in file) |
@@ -428,7 +429,7 @@ Expert Settings opens a dialog shared by the single FOV and tile pipelines. When
 | Free τ per pixel | Lets lifetimes float in every pixel instead of locking them to the summed fit. Slower, and it shows spatial variation in τ when n_exp > 1. The [accelerator plugin](#fit-backends) can speed it up a lot, but nothing needs it. |
 | Pile-up in the model | Fits pile-up as part of the model instead of rescaling the decay. Needs free τ per pixel and n_exp > 1. |
 | Background in the model | Fits the offset instead of subtracting it. One exponential with fixed τ, CPU only. |
-| Earlier projection for fixed tau | Fixed-tau per-pixel fits estimate the amplitudes by Poisson maximum likelihood with a fitted offset. Ticking this restores the earlier route: subtract a background estimate, project onto the basis, clamp negatives at zero. The tail fit, free τ, a time-varying or modelled background and pile-up correction always use the projection. |
+| Earlier projection for fixed tau | Fixed-tau per-pixel fits estimate the amplitudes by Poisson maximum likelihood with a fitted offset. Ticking this restores the earlier route: subtract a background estimate, then solve the amplitudes by non-negative least squares (NNLS). Every backend gives the same NNLS answer: the CPU, MLX and torch (CUDA, ROCm, MPS) solve it exactly, where the GPU backends used to set negative amplitudes to zero without refitting the others. The tail fit, free τ, a time-varying or modelled background and pile-up correction always use the projection. |
 | Free t0 | Tail fits only. Lets the start time float, which correlates with the amplitudes. |
 | Bootstrap errors / resamples | On by default, with 25 resamples. Refits the summed decay 25 times on resampled copies of the data to measure the ± on each lifetime ([Parameter uncertainties](#parameter-uncertainties)). It adds about 35 s to a 1-exponential fit and a minute to a 3-exponential one, so untick it for quick trial fits. |
 | Confirm / Reset Defaults / Cancel | Apply, restore the defaults, or close without changes. |
@@ -566,7 +567,7 @@ Open the ROI Analysis tab, pick a drawing mode and drag on either image.
 
 The table gives, per region, the mean, median and standard deviation of the pixel lifetimes and the photon count. The ellipse over the lower cell gave τ_mean = 1.22 ns (median 1.18, SD 0.21) from 163,093 photons, and the rectangle over the upper cell 1.22 ns (median 1.19, SD 0.23) from 138,519. Regions are written to the session file as soon as they're drawn.
 
-Fit ROI Decay re-fits a region from the raw file rather than taking values from the whole-FOV fit. It sums every photon inside the outline at full resolution, so the FOV fit's binning, photon threshold and background mask don't apply to it. It reuses the IRF from the last FOV fit. If there isn't one it falls back to a 0.2 ns Gaussian on the decay peak, and the IRF label in the results window says which was used. The FOV fit and the lifetime map are left as they were.
+Fit ROI Decay re-fits a region from the raw file rather than taking values from the whole-FOV fit. It sums every photon inside the outline at full resolution, so the FOV fit's binning, photon threshold and background mask don't apply to it. It reuses the IRF from the last FOV fit. If there isn't one it falls back to a 0.2 ns Gaussian on the decay peak, and the IRF label in the results window says which was used. The fit window and exclusion bands from Expert Fit Settings apply to it, as they do to Fit Cursor Decay in phasor mode. The FOV fit and the lifetime map are left as they were.
 
 ### Step 11: Export
 
@@ -721,7 +722,7 @@ Files FLIMKit writes:
 | `<prefix>_pixelmaps_<n>exp.png` | Full fits | A figure of the per-pixel maps. |
 | `<prefix>_lifetime_hist_<n>exp.png` | Full fits | Histogram of the per-pixel lifetimes. |
 | `<prefix>_cell_mask.png` | Fits with the cell mask on | The Cellpose mask used. |
-| `<file>.roi_session.npz` | Every fit, every ROI change, colour-scale changes | Fit results (summed and per-pixel arrays, decay, IRF, time axis, intensity, lifetime map), form settings, display scales and ROIs. Reopening the file restores all of it. File > Save NPZ / Save NPZ As... writes it on demand. |
+| `<file>.roi_session.npz` | Every fit, every ROI change, colour-scale changes | Fit results (summed and per-pixel arrays, decay, IRF, time axis, intensity, lifetime map), form settings, display scales and ROIs. Reopening the file restores all of it. File > Save NPZ / Save NPZ As... writes it on demand. Saved without Python objects and opened with `allow_pickle=False`, so opening one can't run code. A session from an earlier version had its fit summary table stored as Python objects; that table is rebuilt from the saved fit summary instead. |
 | `<file>_phasor.npz` | Phasor mode, automatically, or Save session | Calibrated G and S before filtering, the mean intensity, frequency, the cursors (ellipses and polygons), their size and the filter applied. Restored when the file is loaded again. |
 | `<scan>_intensity.png`, `<scan>_lifetime.png`, `<scan>_summed_decay.png` | Export Images..., PNG | The images as displayed, for slides. |
 | `<scan>_intensity_colorbar.png`, `<scan>_lifetime_colorbar.png` | Export Images..., PNG, with the colour scale bar ticked | The preview's colour scales with their values. |
@@ -732,7 +733,7 @@ Files FLIMKit writes:
 | ROI `.csv` | Export as CSV, File > Export > Export ROI Table CSV | Per region: ID, name, type, τ mean/median/SD, photons and photon SD, and the per-ROI fit (τ_mean, χ²_r, τᵢ and αᵢ) when there is one. |
 | ROI `.geojson` | Export as GeoJSON / Export All as GeoJSON, and the File > Export menu | Each region as a GeoJSON feature with its name, type, colour and statistics (τ median and SD, photons and SD). Self-intersecting outlines are repaired and flagged. Opens in QuPath. |
 | Fit summary `.csv` | File > Export > Export Summed Fit CSV | The Fit Summary table. |
-| `project.json` | Opening a project folder | Scan list, types, source paths and output folder. |
+| `project.json` | Opening a project folder | Scan list, types, source paths and output folder. Written to a temporary file and moved into place, so a crash mid-write leaves the old file. One that can't be read is copied to `project.json.bak` before FLIMKit carries on. |
 | `<stack>_reference_fit.json` | Z-stack fits | The pooled lifetimes, bounds, photons and slices used. |
 | `<stack>_intensity_stack.npy`, `_tau_mean_amp_stack.npy`, `_alpha_<i>_stack.npy`, `_chi2_r_stack.npy`, `_calibrated_chi2_r_stack.npy` | Z-stack fits | `(Z, H, W)` arrays, one plane per slice. |
 | `<stack>_zseries.csv` / `.json` / `.png` | Z-stack fits | Per-slice summary: mean amplitudes, mean τ and its SD, χ²_r and pixels fitted, with a plot. |
@@ -1079,7 +1080,7 @@ Registration quality is reported as a correlation per tile pair. A low value mea
 
 #### Fit window and exclusion bands
 
-Available on `fit_cli.py`, timelapse and z-stack alike. By default the fit spans the decay from the IRF onset to the end of the record. Two things break that: signal before the rise (IRF artefacts) and reflection peaks partway down the tail, which pull a multi-exponential fit toward a spurious short component. `--fit-start-ns` and `--fit-end-ns` set the window explicitly; `--exclude-ns` drops one or more bands inside it, given as comma-separated `lo-hi` pairs in ns.
+Available on every fit: `fit_cli.py`, single FOV, tile fit and stitch then fit, batch, timelapse, z-stack, Fit ROI Decay and Fit Cursor Decay. Before this release the tail model in stitch then fit, the tile fit, the pooled series fit and the ROI and cursor fits ignored them. By default the fit spans the decay from the IRF onset to the end of the record. Two things break that: signal before the rise (IRF artefacts) and reflection peaks partway down the tail, which pull a multi-exponential fit toward a spurious short component. `--fit-start-ns` and `--fit-end-ns` set the window explicitly; `--exclude-ns` drops one or more bands inside it, given as comma-separated `lo-hi` pairs in ns.
 
 ```bash
 --fit-start-ns 0.5 --fit-end-ns 12.0 --exclude-ns "7.2-8.8"
@@ -2397,7 +2398,7 @@ The address comes from `~/.flimkit/config.json`:
 
 The default is 8766, since 8765 belongs to the [FLIMKit bridge](#flimkit-bridge). If 8766 is taken, the web UI moves to a free port and logs it, and `Tools > Open Web UI` opens wherever it ended up. A port you set here or in `FLIMKIT_WEB_PORT` is used as given, and a clash there is an error rather than a quiet move. Web UI 0.1.0 defaulted to 8765 and had no fallback, so with the bridge installed it failed to start until given another port.
 
-By default the server listens on `127.0.0.1` only and has no password. Anyone who can reach it can browse your files and run FLIMKit, so set a password before exposing it to any network. For a server or container, environment variables override the config:
+By default the server listens on `127.0.0.1` only and has no password. Anyone who can reach it can browse your files and run FLIMKit, so set a password before exposing it to any network. Without a password it only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so a web page can't reach it by pointing its own hostname at your machine, and reaching it from another machine needs `FLIMKIT_WEB_PASSWORD`. Every POST has to carry an `X-FLIMKit: 1` header, which the page sends and another site can't. For a server or container, environment variables override the config:
 
 | Variable | Effect |
 |---|---|
@@ -2407,7 +2408,7 @@ By default the server listens on `127.0.0.1` only and has no password. Anyone wh
 | `FLIMKIT_WEB_USER` | The user name for that login, `flimkit` by default |
 | `FLIMKIT_WEB_HEADLESS` | Set to `1` when nobody can see the desktop, so every dialog goes to the page instead of waiting on an invisible window |
 
-FLIMKit still needs an X display to start its window, so run it under Xvfb on a server. `GET /healthz` answers `ok` without a password once the server is up, for container health checks. The [FLIMKit Docker images](https://github.com/FLIMKit/flimkit-docker) are set up this way.
+FLIMKit still needs an X display to start its window, so run it under Xvfb on a server. `GET /healthz` answers `ok` without a password once the server is up, for container health checks. The [FLIMKit Docker images](https://github.com/FLIMKit/flimkit-docker) are set up this way, and refuse to start without `FLIMKIT_PASSWORD`.
 
 ---
 
@@ -2604,6 +2605,8 @@ def make_backend():
 The factory runs the first time a fit needs a backend. It returns an object with any of `batch_fixed_tau`, `batch_grid_scan_1exp`, `batch_free_tau_fit` and `batch_dist_scan_unimodal`, which have the signatures in `flimkit/GPU/_base.py`, or `None` when the library or device is not there. Subclassing `flimkit.GPU.PluginBackend` gets you the built-in backends' helpers for the background estimate (`_estimate_bg_batch`) and for filling in the result maps (`_init_maps`, `_scatter_fixed_tau`, `_scatter_1exp`, `_scatter_free_tau`), and the methods you leave out hand their fits back. A backend that can run the Poisson fixed-τ fit sets `estimators = ('nnls', 'poisson')` and gets `estimator='poisson'` in `batch_fixed_tau`, which is the default; one without that attribute is only asked for the earlier projection, and anything it declines runs in numba. Accept `**kwargs` on each method, so arguments added later do not break your backend.
 
 You do not have to cover every fit. A method that is missing, raises `NotImplementedError` or returns `None` hands that fit back to FLIMKit, which tries the built-in GPU backend your backend displaced and then the CPU. So a backend that only does free-τ fits, or only the simple case without a fit window, is fine.
+
+A `batch_fixed_tau` that takes `estimator='nnls'` has to return the exact NNLS amplitudes. Projecting onto the basis and setting negative amplitudes to zero is only the same thing with one component: with two, it disagreed with the CPU on 43 % of the pixels of a 512×512 tissue image. `subset_solvers` and `pick_nnls` in `flimkit/GPU/_base.py` give the exact answer from one matrix product, or decline the case and let FLIMKit solve it.
 
 How one is chosen:
 

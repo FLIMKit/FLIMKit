@@ -94,7 +94,6 @@ class ProjectBrowserPanel:
     def on_phasor_done(self, stem):
         if self._project is None:
             return
-        self._project.update_after_phasor(stem)
         self._project.save()
         self._refresh()
 

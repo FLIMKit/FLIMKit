@@ -1501,6 +1501,14 @@ def fit_summed_dist(decay, tcspc_res, n_bins, irf_prompt,
             r = np.sqrt(2.0 * dev)
             r[m < n] *= -1
             return r
+    unit = np.ones(len(lo))
+    unit[:2 * n_components] = TAU_FIT_UNIT_S
+    lo_u, hi_u = np.asarray(lo) / unit, np.asarray(hi) / unit
+    def lm_in_ns(p0, **kw):
+        res = least_squares(lambda q: residuals(q * unit), np.asarray(p0) / unit,
+                            bounds=(lo_u, hi_u), method='trf', **kw)
+        res.x = res.x * unit
+        return res
     if optimizer == 'lm_multistart':
         rng = np.random.default_rng(42)
         best_res = None
@@ -1518,8 +1526,7 @@ def fit_summed_dist(decay, tcspc_res, n_bins, irf_prompt,
                                         fit_tvb=fit_tvb, tvb_init=tvb_init)
                 p0[:n_components] = tau_ov
             try:
-                res = least_squares(residuals, p0, bounds=(lo, hi), method='trf',
-                                    max_nfev=50000, ftol=1e-13, xtol=1e-13, gtol=1e-13)
+                res = lm_in_ns(p0, max_nfev=50000, ftol=1e-13, xtol=1e-13, gtol=1e-13)
             except Exception as exc:
                 print(f'    Restart {i:2d}: failed ({exc})')
                 continue
@@ -1570,8 +1577,7 @@ def fit_summed_dist(decay, tcspc_res, n_bins, irf_prompt,
             eps = 1e-10
             popt_work = np.clip(popt_work, np.asarray(lo) + eps, np.asarray(hi) - eps)
             try:
-                pol = least_squares(residuals, popt_work, bounds=(lo, hi), method='trf',
-                                    max_nfev=5000, ftol=1e-13, xtol=1e-13, gtol=1e-13)
+                pol = lm_in_ns(popt_work, max_nfev=5000, ftol=1e-13, xtol=1e-13, gtol=1e-13)
                 popt_work = pol.x
                 message += f'; polished cost={pol.cost:.4e}'
             except ValueError as e:
@@ -1880,17 +1886,18 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
         w_hi_s = widths_g.max() * 5.0
         fit_stack_max = float(stack[..., fit_idx].max())
         amp_hi = fit_stack_max * 10.0
-        lo_px = np.array([tau_lo_s] * n_components + [w_lo_s] * n_components + [0.0] * n_components)
-        hi_px = np.array([tau_hi_s] * n_components + [w_hi_s] * n_components + [amp_hi] * n_components)
+        unit_px = np.r_[np.full(2 * n_components, TAU_FIT_UNIT_S), np.ones(n_components)]
+        lo_px = np.array([tau_lo_s] * n_components + [w_lo_s] * n_components + [0.0] * n_components) / unit_px
+        hi_px = np.array([tau_hi_s] * n_components + [w_hi_s] * n_components + [amp_hi] * n_components) / unit_px
         p0_px = np.concatenate([tau_centers_g, widths_g,
-                                np.full(n_components, fit_stack_max / n_components)])
+                                np.full(n_components, fit_stack_max / n_components)]) / unit_px
         def _fit_pixel_dist(flat_idx):
             d = flat[flat_idx].astype(np.float64)
             d_fit = d[fit_idx]
             bg = _ebg(d, int(np.argmax(d)))
-            wt_fit = np.sqrt(np.maximum(d_fit, 1.0))
+            pos = d_fit > 0
             def _resid(p):
-                full_p = np.concatenate([p, [shift]])
+                full_p = np.concatenate([p * unit_px, [shift]])
                 if fit_sigma:
                     full_p = np.concatenate([full_p, [sigma]])
                 if fit_bg:
@@ -1898,12 +1905,17 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
                 m = dist_reconvolution_model(
                     full_p, tcspc_res, n_bins, irf_prompt,
                     n_components, dist_type, bg, False, False, rep_period_s=rep_period_s)
-                return (m[fit_idx] - d_fit) / wt_fit
+                m = np.maximum(m[fit_idx], 1e-10)
+                dev = m - d_fit
+                dev[pos] += d_fit[pos] * np.log(d_fit[pos] / m[pos])
+                r = np.sqrt(2.0 * np.maximum(dev, 0.0))
+                r[m < d_fit] *= -1
+                return r
             try:
                 res = least_squares(_resid, p0_px, bounds=(lo_px, hi_px),
                                     method='trf', max_nfev=500,
                                     ftol=1e-8, xtol=1e-8, gtol=1e-8)
-                return res.x
+                return res.x * unit_px
             except Exception:
                 return None
         n_workers = min(ny * nx, max(1, multiprocessing.cpu_count()))

@@ -51,6 +51,8 @@ from flimkit.UI.utils import (
     _C,
     _reconstruct_dict_from_session,
     _parse_summary,
+    load_session_npz,
+    plain_array,
     _Redirect,
     _FileRedirect,
     _FileTailer,
@@ -1471,14 +1473,14 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                         pass
                 elif val is not None and not callable(val):
                     try:
-                        session_data[key] = val
+                        session_data[key] = plain_array(val)
                     except Exception:
                         pass
             if summary_rows:
                 params, values, units = zip(*summary_rows)
-                session_data['summary_params'] = np.array(params, dtype=object)
-                session_data['summary_values'] = np.array(values, dtype=object)
-                session_data['summary_units'] = np.array(units, dtype=object)
+                session_data['summary_params'] = plain_array(np.array(params, dtype=object))
+                session_data['summary_values'] = plain_array(np.array(values, dtype=object))
+                session_data['summary_units'] = plain_array(np.array(units, dtype=object))
             if self._fov_preview._ptu_path:
                 session_data['fov_ptu_path'] = self._fov_preview._ptu_path
             if self._fov_preview._lifetime_map is not None:
@@ -1501,9 +1503,9 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
     def _load_roi_session(self, session_path: str) -> dict:
         try:
             import numpy as np
-            data = np.load(session_path, allow_pickle=True)
+            data = load_session_npz(session_path)
             loaded = {}
-            for key in data.files:
+            for key in data:
                 val = data[key]
                 if isinstance(val, np.ndarray):
                     if val.ndim == 0:
@@ -1546,24 +1548,7 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                         import traceback
                         traceback.print_exc()
                 try:
-                    params = session_data.get('summary_params', [])
-                    values = session_data.get('summary_values', [])
-                    units = session_data.get('summary_units', [])
-                    if isinstance(params, np.ndarray):
-                        params = params.tolist()
-                    if isinstance(values, np.ndarray):
-                        values = values.tolist()
-                    if isinstance(units, np.ndarray):
-                        units = units.tolist()
-                    rows = []
-                    for param, val, unit in zip(params, values, units):
-                        if isinstance(param, bytes):
-                            param = param.decode('utf-8')
-                        if isinstance(val, bytes):
-                            val = val.decode('utf-8')
-                        if isinstance(unit, bytes):
-                            unit = unit.decode('utf-8')
-                        rows.append((str(param), str(val), str(unit)))
+                    rows = self._summary_rows_from_session(session_data)
                     if rows:
                         self._res.populate_summary(rows)
                     if 'fov_regions' in session_data:
@@ -1696,8 +1681,7 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             if not session_file.exists():
                 return
             print(f'[Auto-Load] Found tile session: {session_file.name}')
-            session_data = np.load(session_file, allow_pickle=True)
-            loaded = {key: session_data[key] for key in session_data.files}
+            loaded = load_session_npz(session_file)
             if 'form_state_json' in loaded:
                 try:
                     form_state_str = loaded['form_state_json']
@@ -1709,24 +1693,9 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                     self._restore_form_state(form_state)
                 except Exception as e:
                     print(f'[Auto-Load] Could not restore form state: {e}')
-            if 'summary_params' in loaded:
-                params = loaded['summary_params']
-                values = loaded['summary_values']
-                units = loaded['summary_units']
-                if isinstance(params, np.ndarray):
-                    params = params.tolist()
-                if isinstance(values, np.ndarray):
-                    values = values.tolist()
-                if isinstance(units, np.ndarray):
-                    units = units.tolist()
-                rows = []
-                for p, v, u in zip(params, values, units):
-                    if isinstance(p, bytes): p = p.decode('utf-8')
-                    if isinstance(v, bytes): v = v.decode('utf-8')
-                    if isinstance(u, bytes): u = u.decode('utf-8')
-                    rows.append((str(p), str(v), str(u)))
-                if rows:
-                    self._res.populate_summary(rows)
+            rows = self._summary_rows_from_session(loaded)
+            if rows:
+                self._res.populate_summary(rows)
             if 'fov_color_scale' in loaded:
                 try:
                     cs = loaded['fov_color_scale']
@@ -1785,9 +1754,9 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
     def load_roi_fit(self, npz_path: str) -> dict:
         try:
             import numpy as np
-            data = np.load(npz_path, allow_pickle=True)
+            data = load_session_npz(npz_path)
             loaded = {}
-            for key in data.files:
+            for key in data:
                 val = data[key]
                 if hasattr(val, 'dtype') and val.dtype == object:
                     val = val.tolist()
@@ -1860,18 +1829,7 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                 if not suppress_popups:
                     messagebox.showerror('Load Error', f'Failed to load fitted data from:\n{npz_path}')
                 return
-            params = fit_result.get('summary_params', [])
-            values = fit_result.get('summary_values', [])
-            units = fit_result.get('summary_units', [])
-            rows = []
-            if isinstance(params, np.ndarray): params = params.tolist()
-            if isinstance(values, np.ndarray): values = values.tolist()
-            if isinstance(units, np.ndarray): units = units.tolist()
-            for param, val, unit in zip(params, values, units):
-                if isinstance(param, bytes): param = param.decode('utf-8')
-                if isinstance(val, bytes): val = val.decode('utf-8')
-                if isinstance(unit, bytes): unit = unit.decode('utf-8')
-                rows.append((str(param), str(val), str(unit)))
+            rows = self._summary_rows_from_session(fit_result)
             try:
                 if rows:
                     self._res.populate_summary(rows)
@@ -3238,6 +3196,9 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                 params['rep_period_ns'] = expert['rep_period_ns']
             if 'channels' in expert:
                 params['channel'] = expert['channels']
+            for key in ('fit_start_ns', 'fit_end_ns', 'exclude_ns'):
+                if key in expert:
+                    params[key] = expert[key] or None
         return params
 
     def _on_fov_analysis_changed(self):
@@ -4392,6 +4353,14 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             prefix = self.sv_out_fov.get().strip() if hasattr(self, 'sv_out_fov') else None
             if stem:
                 self._proj_browser.on_fit_done(stem, output_prefix=prefix)
+
+    def _summary_rows_from_session(self, data):
+        saved = [data.get(k) for k in ('summary_params', 'summary_values', 'summary_units')]
+        if any(v is None for v in saved):
+            return self._extract_summary_rows(_reconstruct_dict_from_session(data, 'global_summary'),
+                                              data.get('global_popt'))
+        return [tuple(x.decode('utf-8') if isinstance(x, bytes) else str(x) for x in row)
+                for row in zip(*(np.asarray(v).tolist() for v in saved))]
 
     def _extract_summary_rows(self, global_summary: dict, global_popt=None) -> list:
         if not global_summary:

@@ -31,7 +31,7 @@ def read_session_settings(session_path):
     form_state = None
     color_scale = None
     try:
-        data = np.load(session_path, allow_pickle=True)
+        data = np.load(session_path, allow_pickle=False)
     except Exception:
         return form_state, color_scale
     if 'form_state_json' in data.files:

@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
@@ -87,13 +89,14 @@ class ProjectFile:
                 if ob:
                     pf.output_base = Path(ob)
                 for stem, rec_dict in data.get('scans', {}).items():
-                    rec = ScanRecord(**rec_dict)
+                    rec = ScanRecord(**{k: v for k, v in rec_dict.items() if k in ScanRecord.__dataclass_fields__})
                     if rec.scan_type == 'fov' and not _is_flim_file(Path(rec.source_path)):
                         continue
                     pf.scans[stem] = rec
                 pf.config = data.get('config', {})
             except Exception as exc:
-                print(f'[Project] Warning: could not read {json_path.name}: {exc}')
+                shutil.copy2(json_path, json_path.with_name(json_path.name + '.bak'))
+                print(f'[Project] Warning: could not read {json_path.name} ({exc}); kept a copy as {json_path.name}.bak')
         pf._scan_folder()
         return pf
 
@@ -105,8 +108,11 @@ class ProjectFile:
         }
         if self.config:
             payload['config'] = self.config
-        with open(self.project_dir / PROJECT_FILENAME, 'w', encoding='utf-8') as fh:
+        target = self.project_dir / PROJECT_FILENAME
+        tmp = target.with_name(target.name + '.tmp')
+        with open(tmp, 'w', encoding='utf-8') as fh:
             json.dump(payload, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, target)
 
     def _scan_folder(self):
         from flimkit.formats import supported_extensions
@@ -193,9 +199,6 @@ class ProjectFile:
             rec.output_prefix = output_prefix
         if ptu_dir is not None:
             rec.ptu_dir = ptu_dir
-
-    def update_after_phasor(self, stem: str):
-        pass
 
     def default_out_st(self, stem):
         rec = self.scans.get(stem)
