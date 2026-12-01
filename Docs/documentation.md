@@ -2675,6 +2675,13 @@ register_setting('my_plugin.mode', 'My plugin fits with',
 mode = get_setting('my_plugin.mode')    # 'fast' or 'exact'
 ```
 
+A whole number gets a spin box instead, and Preferences refuses a value outside the range when you save:
+
+```python
+register_setting('my_plugin.port', 'My plugin port', kind='int', default=8800,
+                 minimum=1024, maximum=65535)
+```
+
 Choices are values or `(value, label)` pairs; the label is shown and the value is stored, in the `plugin_settings` section of `~/.flimkit/config.json`. `get_setting` returns the default until the user picks something, and also when the stored value is no longer one of the choices. Read it when you need it rather than once at import, so a change in Preferences applies from the next fit. Headless runs, the web UI and the bridges have no Preferences window and read the same value. `set_setting(id, value)` changes it from code. Setting ids are unique across plugins, and a plugin that fails to load takes its settings with it. `register_setting` is new after FLIMKit 0.15.1; to run on older versions, import it inside a `try` and fall back to your default.
 
 ### Figures in a plugin window

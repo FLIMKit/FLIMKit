@@ -438,12 +438,24 @@ def get_fit_backend(id):
 
 class Setting:
 
-    def __init__(self, id, label, choices, default, source):
+    def __init__(self, id, label, choices, default, source, kind='choice',
+                 minimum=None, maximum=None):
         self.id = id
         self.label = label
         self.choices = choices
         self.default = default
         self.source = source
+        self.kind = kind
+        self.minimum = minimum
+        self.maximum = maximum
+
+    def accepts(self, value):
+        if self.kind == 'int':
+            if isinstance(value, bool) or not isinstance(value, int):
+                return False
+            return ((self.minimum is None or value >= self.minimum)
+                    and (self.maximum is None or value <= self.maximum))
+        return value in [p[0] for p in self.choices]
 
     @property
     def value(self):
@@ -454,29 +466,36 @@ class Setting:
 
 
 SETTINGS_SECTION = 'plugin_settings'
+SETTING_KINDS = ('choice', 'int')
 
 
-def register_setting(id, label, choices, default=None, source=None):
-    # choices: values, or (value, label) pairs; the value is what is stored
+def register_setting(id, label, choices=None, default=None, source=None, kind='choice',
+                     minimum=None, maximum=None):
+    # kind 'choice': values or (value, label) pairs, the value is stored;
+    # kind 'int': a whole number from minimum to maximum, default required
     if not id or not isinstance(id, str):
         raise PluginError(f'setting id must be a non-empty string, got {id!r}')
-    pairs = [tuple(c) if isinstance(c, (tuple, list)) else (c, str(c)) for c in choices or ()]
-    if len(pairs) == 0 or any(len(p) != 2 for p in pairs):
-        raise PluginError(f'setting {id!r} needs choices: values or (value, label) pairs')
-    values = [p[0] for p in pairs]
-    if default is None:
-        default = values[0]
-    if default not in values:
-        raise PluginError(f'setting {id!r} default {default!r} is not one of {values!r}')
+    if kind not in SETTING_KINDS:
+        raise PluginError(f'setting {id!r} kind must be one of {SETTING_KINDS}, got {kind!r}')
+    pairs = []
+    if kind == 'choice':
+        pairs = [tuple(c) if isinstance(c, (tuple, list)) else (c, str(c)) for c in choices or ()]
+        if len(pairs) == 0 or any(len(p) != 2 for p in pairs):
+            raise PluginError(f'setting {id!r} needs choices: values or (value, label) pairs')
+        if default is None:
+            default = pairs[0][0]
+    setting = Setting(id, label, pairs, default, source or _source(), kind, minimum, maximum)
+    if not setting.accepts(default):
+        raise PluginError(f'setting {id!r} default {default!r} is not an allowed value')
     with _lock:
         existing = _settings.get(id)
         if existing is not None:
             raise PluginError(
                 f'setting id {id!r} already registered by {existing.source!r}, '
-                f'refused from {source or _source()!r}')
-        _settings[id] = Setting(id, label, pairs, default, source or _source())
+                f'refused from {setting.source!r}')
+        _settings[id] = setting
         _bump()
-    return _settings[id]
+    return setting
 
 
 def settings():
@@ -493,7 +512,7 @@ def get_setting(id):
         return None
     from flimkit.utils.config_manager import cfg
     stored = cfg.get_section(SETTINGS_SECTION).get(id, s.default)
-    return stored if stored in [p[0] for p in s.choices] else s.default
+    return stored if s.accepts(stored) else s.default
 
 
 def set_setting(id, value):
@@ -501,7 +520,10 @@ def set_setting(id, value):
         s = _settings.get(id)
     if s is None:
         raise PluginError(f'no setting {id!r} is registered')
-    if value not in [p[0] for p in s.choices]:
+    if not s.accepts(value):
+        if s.kind == 'int':
+            raise PluginError(f'setting {id!r} must be a whole number from {s.minimum} '
+                              f'to {s.maximum}, got {value!r}')
         raise PluginError(f'setting {id!r} cannot be {value!r}; choices are '
                           f'{[p[0] for p in s.choices]!r}')
     from flimkit.utils.config_manager import cfg
