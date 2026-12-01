@@ -2060,6 +2060,8 @@ This window reports import failures. A plugin that imports fine but fails when i
 | Load from `~/.flimkit/plugins` | `plugins.allow_user_plugins` | `false` | The switch for the user folder. If the folder already has files the first time FLIMKit starts, you get asked once |
 | Extra plugin folders | `plugins.paths` | empty | More folders to scan, loaded without the user-folder switch since adding one is already a deliberate choice |
 
+Below them, under **Plugin settings**, is a dropdown for each setting a loaded plugin has registered with `register_setting` (see [Settings a plugin owns](#settings-a-plugin-owns)). These are saved to the `plugin_settings` section of `~/.flimkit/config.json` and apply from the next fit, not the next start.
+
 Loading order is built-ins, then installed packages, then `~/.flimkit/plugins`, then `FLIMKIT_PLUGIN_PATH`, then `plugins.paths`. Ids have to be unique across all of them and the first registration wins, so a later plugin cannot take over an earlier one's menu entry.
 
 ### Turning one off
@@ -2661,6 +2663,19 @@ threshold = cfg.get('threshold', 10)
 ```
 
 That writes to a `plugin:my_plugin` section of `~/.flimkit/config.json`, which FLIMKit itself never reads. A plugin cannot reach the `expert` or `preferences` sections through this, so it cannot change how the fitters behave behind your back.
+
+To let the user choose a value in `File > Preferences... > Plugins`, register it:
+
+```python
+from flimkit.plugins import register_setting, get_setting
+
+register_setting('my_plugin.mode', 'My plugin fits with',
+                 [('fast', 'Fast'), ('exact', 'Exact')], default='exact')
+
+mode = get_setting('my_plugin.mode')    # 'fast' or 'exact'
+```
+
+Choices are values or `(value, label)` pairs; the label is shown and the value is stored, in the `plugin_settings` section of `~/.flimkit/config.json`. `get_setting` returns the default until the user picks something, and also when the stored value is no longer one of the choices. Read it when you need it rather than once at import, so a change in Preferences applies from the next fit. Headless runs, the web UI and the bridges have no Preferences window and read the same value. `set_setting(id, value)` changes it from code. Setting ids are unique across plugins, and a plugin that fails to load takes its settings with it. `register_setting` is new after FLIMKit 0.15.1; to run on older versions, import it inside a `try` and fall back to your default.
 
 ### Figures in a plugin window
 

@@ -787,6 +787,28 @@ def test_saving_preferences_writes_the_plugin_settings(menu_app, blank_config, m
     assert plugins.plugins_enabled() == False
 
 
+def test_preferences_shows_and_saves_a_plugin_setting(menu_app, blank_config):
+    import tkinter as tk
+    plugins.register_setting('demo.device', 'Demo fits on',
+                             [('auto', 'Auto'), ('cpu', 'CPU (C)'), ('gpu', 'GPU (CUDA)')])
+    menu_app._menu_preferences()
+    win = [w for w in menu_app.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    widgets = []
+
+    def walk(widget):
+        for child in widget.winfo_children():
+            widgets.append(child)
+            walk(child)
+    walk(win)
+    boxes = [w for w in widgets if w.winfo_class() == 'TCombobox'
+             and tuple(w.cget('values')) == ('Auto', 'CPU (C)', 'GPU (CUDA)')]
+    assert len(boxes) == 1
+    assert boxes[0].get() == 'Auto'
+    boxes[0].current(2)
+    [w for w in widgets if w.winfo_class() == 'TButton' and str(w.cget('text')) == 'Save'][0].invoke()
+    assert plugins.get_setting('demo.device') == 'gpu'
+
+
 def test_a_failing_tool_is_reported_not_raised(clean_registry, monkeypatch):
     plugins.register_tool('boom', 'Boom', lambda app: 1 / 0)
     from flimkit.UI.gui import _UIBuilder

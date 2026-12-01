@@ -10,6 +10,7 @@ _phasor_filters = {}
 _panel_buttons = {}
 _startups = {}
 _fit_backends = {}
+_settings = {}
 _version = 0
 _current_source = None
 MODALITIES = ('time', 'frequency', 'intensity')
@@ -119,7 +120,7 @@ def count():
     with _lock:
         return (len(_tools) + len(_formats) + len(_sniffers)
                 + len(_phasor_filters) + len(_panel_buttons) + len(_startups)
-                + len(_fit_backends))
+                + len(_fit_backends) + len(_settings))
 
 
 def register_tool(id, label, callback, menu='Tools', order=100, source=None):
@@ -435,10 +436,83 @@ def get_fit_backend(id):
         return _fit_backends.get(str(id).lower())
 
 
+class Setting:
+
+    def __init__(self, id, label, choices, default, source):
+        self.id = id
+        self.label = label
+        self.choices = choices
+        self.default = default
+        self.source = source
+
+    @property
+    def value(self):
+        return get_setting(self.id)
+
+    def __repr__(self):
+        return f'<Setting {self.id}={self.value!r} source={self.source!r}>'
+
+
+SETTINGS_SECTION = 'plugin_settings'
+
+
+def register_setting(id, label, choices, default=None, source=None):
+    # choices: values, or (value, label) pairs; the value is what is stored
+    if not id or not isinstance(id, str):
+        raise PluginError(f'setting id must be a non-empty string, got {id!r}')
+    pairs = [tuple(c) if isinstance(c, (tuple, list)) else (c, str(c)) for c in choices or ()]
+    if len(pairs) == 0 or any(len(p) != 2 for p in pairs):
+        raise PluginError(f'setting {id!r} needs choices: values or (value, label) pairs')
+    values = [p[0] for p in pairs]
+    if default is None:
+        default = values[0]
+    if default not in values:
+        raise PluginError(f'setting {id!r} default {default!r} is not one of {values!r}')
+    with _lock:
+        existing = _settings.get(id)
+        if existing is not None:
+            raise PluginError(
+                f'setting id {id!r} already registered by {existing.source!r}, '
+                f'refused from {source or _source()!r}')
+        _settings[id] = Setting(id, label, pairs, default, source or _source())
+        _bump()
+    return _settings[id]
+
+
+def settings():
+    with _lock:
+        found = list(_settings.values())
+    found.sort(key=lambda s: s.id)
+    return found
+
+
+def get_setting(id):
+    with _lock:
+        s = _settings.get(id)
+    if s is None:
+        return None
+    from flimkit.utils.config_manager import cfg
+    stored = cfg.get_section(SETTINGS_SECTION).get(id, s.default)
+    return stored if stored in [p[0] for p in s.choices] else s.default
+
+
+def set_setting(id, value):
+    with _lock:
+        s = _settings.get(id)
+    if s is None:
+        raise PluginError(f'no setting {id!r} is registered')
+    if value not in [p[0] for p in s.choices]:
+        raise PluginError(f'setting {id!r} cannot be {value!r}; choices are '
+                          f'{[p[0] for p in s.choices]!r}')
+    from flimkit.utils.config_manager import cfg
+    cfg.update_section(SETTINGS_SECTION, {id: value})
+
+
 def sources():
     with _lock:
         every = (list(_tools.values()) + list(_formats.values()) + list(_sniffers)
-                 + list(_phasor_filters.values()) + list(_fit_backends.values()))
+                 + list(_phasor_filters.values()) + list(_fit_backends.values())
+                 + list(_settings.values()))
     return sorted({t.source for t in every})
 
 
@@ -466,6 +540,9 @@ def _rollback(source):
         dropped += [k for k, b in _fit_backends.items() if b.source == source]
         for k in [k for k, b in _fit_backends.items() if b.source == source]:
             del _fit_backends[k]
+        dropped += [k for k, x in _settings.items() if x.source == source]
+        for k in [k for k, x in _settings.items() if x.source == source]:
+            del _settings[k]
         _bump()
     return dropped
 
@@ -479,4 +556,5 @@ def clear():
         _panel_buttons.clear()
         _startups.clear()
         _fit_backends.clear()
+        _settings.clear()
         _bump()

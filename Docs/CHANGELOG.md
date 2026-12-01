@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Plugins can register settings with `register_setting`, which appear as dropdowns under Plugin settings in `File > Preferences... > Plugins` and are read with `get_setting`.
+
 ## [0.15.1] - 2026-11-30
 
 ### Fixed
