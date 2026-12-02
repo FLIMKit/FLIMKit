@@ -18,8 +18,8 @@ except Exception:
     _lib = None
 sys.path.remove(_dir)
 
-pytestmark = pytest.mark.skipif(_lib is None or accel.ABI_VERSION < 7,
-                                reason='accelerator add-on with ABI 7 or later not found')
+pytestmark = pytest.mark.skipif(_lib is None or accel.ABI_VERSION < 8,
+                                reason='accelerator add-on with ABI 8 or later not found')
 
 N_BINS = 128
 RES = 12.5e-9 / N_BINS
@@ -50,10 +50,12 @@ def _stack(taus_ns, amps, tvb, seed):
 @pytest.mark.parametrize('window', [False, True])
 @pytest.mark.parametrize('pileup', [False, True])
 @pytest.mark.parametrize('tvb', [False, True])
-@pytest.mark.parametrize('n_exp', [2, 3])
-def test_accelerator_matches_cpu_nnls(n_exp, tvb, pileup, window):
-    taus_ns = [0.5, 3.0] if n_exp == 2 else [0.3, 1.5, 4.0]
-    amps = [0.6, 0.4] if n_exp == 2 else [0.5, 0.3, 0.2]
+@pytest.mark.parametrize('n_exp', [1, 2, 3])
+def test_accelerator_matches_cpu_fixed_tau(n_exp, tvb, pileup, window):
+    if n_exp == 1 and tvb and window:
+        pytest.skip('FLIMKit fits a windowed one-component TVB fit on the CPU')
+    taus_ns = {1: [2.0], 2: [0.5, 3.0], 3: [0.3, 1.5, 4.0]}[n_exp]
+    amps = {1: [1.0], 2: [0.6, 0.4], 3: [0.5, 0.3, 0.2]}[n_exp]
     stack = _stack(taus_ns, amps, tvb, seed=n_exp * 8 + tvb * 4 + pileup * 2 + window)
     popt = np.concatenate([np.asarray(taus_ns) * 1e-9, np.ones(n_exp) / n_exp, [0.0]])
     kw = dict(stack=stack, tcspc_res=RES, n_bins=N_BINS, irf_prompt=_irf(), has_tail=False,
@@ -68,6 +70,11 @@ def test_accelerator_matches_cpu_nnls(n_exp, tvb, pileup, window):
     class Spy(accel.CKernels):
         def batch_fixed_tau(self, *args, **kwargs):
             maps = accel.CKernels.batch_fixed_tau(self, *args, **kwargs)
+            used.append(maps is not None)
+            return maps
+
+        def batch_grid_scan_1exp(self, *args, **kwargs):
+            maps = accel.CKernels.batch_grid_scan_1exp(self, *args, **kwargs)
             used.append(maps is not None)
             return maps
 
