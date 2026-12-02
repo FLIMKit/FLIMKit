@@ -1305,7 +1305,7 @@ All defaults live in `flimkit/configs.py` and can be overridden via CLI args or 
 
 ### Tri-exponential accuracy and DE starts
 
-Up to 0.14 a tri-exponential summed fit landed somewhere different for each differential-evolution seed. On 10 synthetic tri-exponential decays at 10^6 photons, fitted 128 times each with only the seed changed, single runs were off by anything from 0.02 % to 83 %. The error of a run is the median over its three lifetimes of |τ_fit / τ_true - 1|.
+Up to 0.14 a tri-exponential summed fit landed somewhere different for each differential-evolution seed. On 10 synthetic tri-exponential decays at 10<sup>6</sup> photons, fitted 128 times each with only the seed changed, single runs were off by anything from 0.02 % to 83 %. The error of a run is the median over its three lifetimes of |τ_fit / τ_true - 1|.
 
 ![Lifetime error of each of 128 DE runs on each of 10 tri-exponential decays, with the median per decay](https://raw.githubusercontent.com/FLIMKit/FLIMKit/main/Docs/images/multistart/seed_lottery.png)
 
@@ -1321,9 +1321,9 @@ Keeping the lowest polished cost of several seeds helped, and the gain flattened
 
 ![Each run's polished cost above the best run for the same decay against its lifetime error](https://raw.githubusercontent.com/FLIMKit/FLIMKit/main/Docs/images/multistart/cost_vs_error.png)
 
-The scatter turned out to come from the Levenberg-Marquardt polish after DE, not from several separate minima. It worked on the raw parameters, lifetimes of about 10^-9 s beside amplitudes of about 10^5, and stopped before it reached the bottom. Starting the same polish from the true lifetimes reached a lower deviance than DE on all 10 decays. From 0.15.0 the polish works on log10 of the lifetimes with ten times the evaluation budget, and DE then reaches the same deviance as the start from the truth on all 10. Every seed now lands on the same fit, so one start is the default again.
+The scatter turned out to come from the Levenberg-Marquardt polish after DE, not from several separate minima. It worked on the raw parameters, lifetimes of about 10<sup>-9</sup> s beside amplitudes of about 10<sup>5</sup>, and stopped before it reached the bottom. Starting the same polish from the true lifetimes reached a lower deviance than DE on all 10 decays. From 0.15.0 the polish works on log10 of the lifetimes with ten times the evaluation budget, and DE then reaches the same deviance as the start from the truth on all 10. Every seed now lands on the same fit, so one start is the default again.
 
-| 3-exp, 10^6 photons, paired IRF | Long τ | Mid τ | Short τ | Time per fit |
+| 3-exp, 10<sup>6</sup> photons, paired IRF | Long τ | Mid τ | Short τ | Time per fit |
 |---|---|---|---|---|
 | FLIMKit 0.15.0, 1 start | 0.4 % | 2.1 % | 3.3 % | 5 s |
 | FLIMKit 0.15.0, 12 starts | 0.4 % | 2.1 % | 3.3 % | 41 s |
@@ -1333,27 +1333,27 @@ The scatter turned out to come from the Levenberg-Marquardt polish after DE, not
 | SymPhoTime 64 | 0.6 % | 7.8 % | 8.6 % | |
 | SPCImage | 14.9 % | 127 % | 55 % | |
 
-The values are medians over the same 10 decays, all fitted with the same measured IRF. Times are for one core. For one- and two-exponential decays 0.14.1 was already as close to the truth as LAS X or closer, for example 0.7 % against 1.4 % on the short lifetime of a two-exponential decay. The remaining error at 10^6 photons is two to five times the Cramér-Rao bound for these decays (0.1, 0.7 and 1.4 % for the long, mid and short lifetimes at 1σ) and doesn't come from the optimiser, because the start from the truth lands in the same place. I have not found where it comes from.
+The values are medians over the same 10 decays, all fitted with the same measured IRF. Times are for one core. For one- and two-exponential decays 0.14.1 was already as close to the truth as LAS X or closer, for example 0.7 % against 1.4 % on the short lifetime of a two-exponential decay. The remaining error at 10<sup>6</sup> photons is two to five times the Cramér-Rao bound for these decays (0.1, 0.7 and 1.4 % for the long, mid and short lifetimes at 1σ) and doesn't come from the optimiser, because the start from the truth lands in the same place. I have not found where it comes from.
 
-More starts can still be asked for, with `--n-starts` on the command line, DE starts in Expert Fit Settings, or `n_starts=` on `fit_summed` and `fit_summed_tail`. Start k uses seed `--seed` + k, and the run with the lowest polished Poisson cost is kept. Bootstrap refits always use one start. The summary records `n_starts`, `start_costs` (the polished cost of each start, `None` where the polish failed), `n_near_best` (starts within 10^-3 relative of the best cost) and the winning `seed`. If a second start ever reaches a lower cost than the first, that is worth reporting.
+More starts can still be asked for, with `--n-starts` on the command line, DE starts in Expert Fit Settings, or `n_starts=` on `fit_summed` and `fit_summed_tail`. Start k uses seed `--seed` + k, and the run with the lowest polished Poisson cost is kept. Bootstrap refits always use one start. The summary records `n_starts`, `start_costs` (the polished cost of each start, `None` where the polish failed), `n_near_best` (starts within 10<sup>-3</sup> relative of the best cost) and the `seed` of the start kept. If a second start ever reaches a lower cost than the first, that is worth reporting.
 
 DE updates its population the same way whatever the number of workers, so a fit with the same seed gives the same result on one core or many. Before 0.15.0 a single-core fit used a different update rule, so single-core results moved slightly.
 
 ### Low photon counts
 
-Below about 10^5 photons a three-exponential decay doesn't hold enough information to pin down three lifetimes, whatever the fitting tool. The Cramér-Rao bound gives the smallest scatter any unbiased fit can reach. For the same 10 decays, at 1σ:
+Below about 10<sup>5</sup> photons a three-exponential decay doesn't hold enough information to pin down three lifetimes, whatever the fitting tool. The Cramér-Rao bound gives the smallest scatter any unbiased fit can reach. For the same 10 decays, at 1σ:
 
 | Photons | Long τ | Mid τ | Short τ |
 |---|---|---|---|
-| 10^6 | 0.1 % | 0.7 % | 1.4 % |
-| 10^4 | 1.1 % | 6.5 % | 13.9 % |
-| 10^3 | 3.7 % | 21 % | 44 % |
+| 10<sup>6</sup> | 0.1 % | 0.7 % | 1.4 % |
+| 10<sup>4</sup> | 1.1 % | 6.5 % | 13.9 % |
+| 10<sup>3</sup> | 3.7 % | 21 % | 44 % |
 
 Holding every lifetime of every one of these decays within 10 % takes about 45,000 photons. Low counts are still FLIMKit's weak spot for three exponentials, as they are for every tool: 0.15.0 changes what is reported, not what the photons can resolve. Below that the fit surface is a flat valley. A fit lands near wherever it started, so a fit that starts near the expected lifetimes, for example from values typed in by hand, can look better than DE without fitting the data any better.
 
 FLIMKit reports what the data can support. When any lifetime of a two- or three-exponential fit is uncertain by more than 10 % (from the bootstrap if it ran, otherwise from the curvature), the summary sets `components_resolved` to false, and the terminal, the Fit Summary and the ROI result lead with the mean lifetimes and mark the components as not resolved. The mean lifetimes are well determined even when the components are not. On the same 10 decays:
 
-| What is reported | 10^4 photons | 10^3 photons |
+| What is reported | 10<sup>4</sup> photons | 10<sup>3</sup> photons |
 |---|---|---|
 | Three free lifetimes, short τ | 33 % off | 76 % off |
 | Free fit, intensity-weighted mean lifetime | 0.5 % off | 1.9 % off |
