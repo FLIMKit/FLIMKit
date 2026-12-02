@@ -90,3 +90,32 @@ def test_accelerator_matches_cpu_fixed_tau(n_exp, tvb, pileup, window):
         b = np.asarray(addon[key], dtype=float)
         assert np.array_equal(np.isnan(a), np.isnan(b)), key
         assert np.allclose(a, b, rtol=1e-9, atol=1e-12, equal_nan=True), key
+
+
+@pytest.mark.parametrize('tvb', [False, True])
+@pytest.mark.parametrize('dist_type', ['gaussian', 'lorentzian'])
+def test_accelerator_matches_cpu_distribution(dist_type, tvb):
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    stack = _stack([2.0], [1.0], tvb, seed=40 + tvb)
+    kw = dict(stack=stack, tcspc_res=RES, n_bins=N_BINS, irf_prompt=_irf(),
+              global_popt=np.array([2.0e-9, 0.5e-9, 1.0, 0.0]), n_components=1,
+              dist_type=dist_type, fit_bg=False, min_photons=50, n_tau_grid=40, n_width_grid=20)
+    if tvb:
+        kw.update(tvb_profile=_tvb(), fit_tvb=True)
+    used = []
+
+    class Spy(accel.CKernels):
+        def batch_dist_scan_unimodal(self, *args, **kwargs):
+            maps = accel.CKernels.batch_dist_scan_unimodal(self, *args, **kwargs)
+            used.append(maps is not None)
+            return maps
+
+    cpu = fit_per_pixel_dist(**kw, use_gpu=False)
+    addon = fit_per_pixel_dist(**kw, gpu_backend=Spy(_lib, accel.load_cuda_library()))
+    assert used == [True], 'the add-on did not fit'
+    assert sorted(cpu) == sorted(addon)
+    for key in cpu:
+        a = np.asarray(cpu[key], dtype=float)
+        b = np.asarray(addon[key], dtype=float)
+        assert np.array_equal(np.isnan(a), np.isnan(b)), key
+        assert np.allclose(a, b, rtol=1e-9, atol=1e-9, equal_nan=True), key

@@ -2610,6 +2610,11 @@ You do not have to cover every fit. A method that is missing, raises `NotImpleme
 
 A `batch_fixed_tau` that takes `estimator='nnls'` has to return the exact NNLS amplitudes. Projecting onto the basis and setting negative amplitudes to zero is only the same thing with one component: with two, it disagreed with the CPU on 43 % of the pixels of a 512×512 tissue image. `subset_solvers` and `pick_nnls` in `flimkit/GPU/_base.py` give the exact answer from one matrix product, or decline the case and let FLIMKit solve it.
 
+Two class attributes tell FLIMKit what a backend can take beyond the basics:
+
+- `free_tau_rep_period = True`: its `batch_free_tau_fit` models the decay left over from earlier laser pulses, so FLIMKit sends it `rep_period_s` for incomplete-decay fits. Without it those fits stay off the backend.
+- `dist_scan_blocked = True`: its `batch_dist_scan_unimodal` splits the image into blocks, so FLIMKit sends it images over the 1 GB that the one-component distribution scan otherwise keeps on the CPU.
+
 How one is chosen:
 
 - With `auto`, the default, add-on backends are tried first, lowest `priority` first, and the first one whose factory returns an object is used. Installing one is a deliberate act, so it goes ahead of the built-ins.
