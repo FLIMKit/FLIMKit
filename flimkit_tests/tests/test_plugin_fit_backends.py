@@ -264,3 +264,71 @@ def test_a_big_image_the_blocked_backend_declines_does_not_reach_its_fallback(mo
     assert backend.calls == 1
     assert backend.fallback_backend.calls == 0
     assert 'from_addon' not in maps
+
+
+class DistFit(PluginBackend):
+
+    def __init__(self, answer=True):
+        self.calls = []
+        self.answer = answer
+
+    def batch_dist_fit(self, stack, irf, tcspc_res, n_bins, n_components, dist_type,
+                       p0, lo, hi, unit, min_photons, progress_callback=None, **kwargs):
+        self.calls.append(dict(irf=irf, n_components=n_components, dist_type=dist_type, p0=p0,
+                               lo=lo, hi=hi, unit=unit, min_photons=min_photons, **kwargs))
+        if self.answer == False:
+            return None
+        return {'intensity': stack.sum(axis=2), 'from_addon': np.ones(stack.shape[:2])}
+
+
+def _dist_fit_2(backend, use_gpu='auto', rep_period_ns=None):
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    stack = np.random.default_rng(1).poisson(30.0, size=(2, 2, 64)).astype(np.float32)
+    irf = np.zeros(64)
+    irf[5] = 1.0
+    popt = np.array([0.8e-9, 3e-9, 0.2e-9, 0.5e-9, 1.0, 1.0, 1.5])
+    return fit_per_pixel_dist(stack, 1e-10, 64, irf, popt, 2, 'lorentzian', fit_bg=False,
+                              min_photons=1, gpu_backend=backend, use_gpu=use_gpu,
+                              fit_idx=np.arange(4, 60), rep_period_ns=rep_period_ns), stack
+
+
+def test_a_two_component_distribution_fit_goes_to_the_backend_first():
+    from flimkit.FLIM.irf_tools import build_full_irf
+    backend = DistFit()
+    maps, stack = _dist_fit_2(backend)
+    assert 'from_addon' in maps
+    call = backend.calls[0]
+    assert call['n_components'] == 2 and call['dist_type'] == 'lorentzian'
+    assert call['min_photons'] == 1
+    assert np.array_equal(call['fit_idx'], np.arange(4, 60))
+    # the IRF the CPU's per-pixel model uses: shifted, not broadened
+    irf = np.zeros(64)
+    irf[5] = 1.0
+    assert np.array_equal(call['irf'], build_full_irf(irf, 1.5, 0.0, 0.0, 1.0, 64))
+    top = float(stack[..., 4:60].max())
+    assert np.allclose(call['unit'], [1e-9] * 4 + [1.0] * 2)
+    assert np.allclose(call['p0'], [0.8, 3.0, 0.2, 0.5, top / 2, top / 2])
+    assert np.allclose(call['lo'], [0.16, 0.16, 0.04, 0.04, 0.0, 0.0])
+    assert np.allclose(call['hi'], [15.0, 15.0, 2.5, 2.5, 10 * top, 10 * top])
+
+
+def test_the_period_reaches_the_backend_with_the_irf_padded_to_it():
+    backend = DistFit()
+    _dist_fit_2(backend, rep_period_ns=12.5)
+    call = backend.calls[0]
+    assert call['rep_period_s'] == pytest.approx(12.5e-9)
+    assert call['irf'].size == 125
+
+
+def test_a_declined_distribution_fit_runs_on_the_cpu():
+    backend = DistFit(answer=False)
+    maps, _ = _dist_fit_2(backend)
+    assert len(backend.calls) == 1
+    assert 'from_addon' not in maps
+    assert np.isfinite(maps['tau_center_2']).any()
+
+
+def test_use_gpu_false_keeps_the_distribution_fit_off_the_backend():
+    backend = DistFit()
+    maps, _ = _dist_fit_2(backend, use_gpu=False)
+    assert backend.calls == []

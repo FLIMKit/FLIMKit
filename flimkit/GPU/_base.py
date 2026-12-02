@@ -131,6 +131,30 @@ class GPUBackend:
     ):
         raise NotImplementedError
 
+    def batch_dist_fit(
+        self,
+        stack,
+        irf,
+        tcspc_res,
+        n_bins,
+        n_components,
+        dist_type,
+        p0,
+        lo,
+        hi,
+        unit,
+        min_photons,
+        progress_callback=None,
+        fit_idx=None,
+        rep_period_s=None,
+        **kwargs,
+    ):
+        # Per-pixel distribution fit with two or more components. p0, lo and hi
+        # are the scaled start and bounds (centres, widths, amplitudes), unit
+        # their scale; irf is the IRF on the period grid. Returns the maps of
+        # fit_per_pixel_dist, or None to leave the fit to FLIMKit.
+        raise NotImplementedError
+
 class _BackendMixin:
 
     def block_bytes(self):

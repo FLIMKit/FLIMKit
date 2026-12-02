@@ -1895,6 +1895,24 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
         hi_px = np.array([tau_hi_s] * n_components + [w_hi_s] * n_components + [amp_hi] * n_components) / unit_px
         p0_px = np.concatenate([tau_centers_g, widths_g,
                                 np.full(n_components, fit_stack_max / n_components)]) / unit_px
+        backend = None
+        if use_gpu is not False:
+            backend = gpu_backend if gpu_backend is not None else (
+                None if _gpu_backend_cache is _GPU_BACKEND_UNSET else _gpu_backend_cache
+            )
+        if backend is not None:
+            # the IRF the model below uses: shifted, not broadened (it is called with
+            # fit_sigma False), on the period grid
+            n_grid = period_grid_bins(rep_period_s, tcspc_res, n_bins)
+            irf_px = np.pad(build_full_irf(irf_prompt, shift, 0.0, 0.0, 1.0, n_bins),
+                            (0, n_grid - n_bins))
+            _maps = _backend_call(
+                backend, 'batch_dist_fit',
+                stack, irf_px, tcspc_res, n_bins, n_components, dist_type,
+                p0_px, lo_px, hi_px, unit_px, min_photons, progress_callback,
+                fit_idx=fit_idx, rep_period_s=rep_period_s)
+            if _maps is not None:
+                return _maps
         def _fit_pixel_dist(flat_idx):
             d = flat[flat_idx].astype(np.float64)
             d_fit = d[fit_idx]
