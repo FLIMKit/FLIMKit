@@ -102,3 +102,18 @@ def test_low_count_free_tau_is_unbiased_on_torch_and_scipy(pieces):
     med = np.median(ts, axis=0)
     assert med[0] == pytest.approx(TAUS_NS[0], rel=0.15)
     assert med[1] == pytest.approx(TAUS_NS[1], rel=0.15)
+
+
+def test_batched_free_tau_matches_numba_at_low_counts(pieces):
+    # most bins have a model below one count here, where the step needs the
+    # deviance's exact slope; torch and numba must both take it
+    irf, stack, taus_init = pieces
+    low = np.random.default_rng(12).poisson(stack.astype(float) / 12.0).astype(np.float32)
+    tau_min_s, tau_max_s = 0.06e-9, 25e-9
+    maps = TorchBackend('cpu').batch_free_tau_fit(
+        low, irf, TCSPC, taus_init, tau_min_s, tau_max_s, 2, 20, False, 0)
+    got = np.sort(np.stack([maps['tau_1'].ravel(), maps['tau_2'].ravel()], axis=1), axis=1)
+    want = _numba_taus(irf, low, taus_init, tau_min_s, tau_max_s)
+    ok = np.isfinite(got).all(axis=1)
+    assert ok.sum() > 50
+    assert got[ok] == pytest.approx(want[ok], abs=1e-6)
