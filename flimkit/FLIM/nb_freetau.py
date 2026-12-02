@@ -80,7 +80,10 @@ def _evaluate(p, ne, d, w, bg, irf, isum, idx, dt, Y, Z, res, J, want_J):
             cost += 2.0 * mm
         if want_J == True:
             wi = math.sqrt(max(mm, 1.0))
-            res[q] = (m - di) / wi
+            # the deviance's slope (1 - d/m, or 1 where d <= 0, 0 below the floor) times
+            # wi, so J'res is its exact gradient while the weights stay 1/max(m, 1)
+            slope = (1.0 - di / mm if di > 0.0 else 1.0) if m > 1e-12 else 0.0
+            res[q] = slope * wi
             for j in range(ne):
                 J[q, j] = p[ne + j] * Z[j, i] * drdt[j] / wi
                 J[q, ne + j] = Y[j, i] / wi

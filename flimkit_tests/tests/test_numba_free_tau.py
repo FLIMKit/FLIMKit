@@ -118,3 +118,48 @@ def test_free_tau_is_not_biased_at_low_counts(irf, numba):
     med = np.nanmedian(t, axis=0)
     assert abs(med[0] / TAUS_NS[0] - 1.0) < 0.15
     assert abs(med[1] / TAUS_NS[1] - 1.0) < 0.15
+
+
+def _deviance_gap(data, params, irf, dt):
+    # how far each fit is above the Poisson deviance minimum, found by L-BFGS-B from
+    # the fitted point on the same model
+    from scipy.optimize import minimize
+    n = data.shape[1]
+    k = np.arange(n)
+    F = np.fft.fft(irf)
+
+    def dev(p, d):
+        m = np.zeros(n)
+        for j in range(2):
+            m += p[2 + j] * np.real(np.fft.ifft(np.fft.fft(np.exp(-k * dt / p[j])) * F))
+        m = np.maximum(m, 1e-12)
+        return 2.0 * np.sum(np.where(d > 0, m - d + d * np.log(np.where(d > 0, d, 1.0) / m), m))
+    gaps = []
+    for b in range(data.shape[0]):
+        r = minimize(dev, params[b], args=(data[b],), method='L-BFGS-B',
+                     bounds=[(0.05, 20.0), (0.05, 20.0), (0.0, 1e6), (0.0, 1e6)],
+                     options=dict(ftol=1e-15, gtol=1e-12, maxiter=5000))
+        gaps.append(dev(params[b], data[b]) - r.fun)
+    return np.array(gaps)
+
+
+@pytest.mark.parametrize('photons,shift', [(100, 0.0), (1000, 0.0), (2000, -1.0)])
+def test_numba_free_tau_reaches_the_deviance_minimum(photons, shift):
+    # at low counts most bins have a model below 1, and background-subtracted data
+    # has bins below 0: the step must follow the deviance's slope there too
+    from flimkit.FLIM import nb_freetau as nb
+    n, dt = 256, 0.05
+    t = np.arange(n)
+    irf = np.exp(-0.5 * ((t - 20) / 1.5) ** 2)
+    irf /= irf.sum()
+    m0 = np.zeros(n)
+    for tau in (0.5, 3.0):
+        m0 += np.real(np.fft.ifft(np.fft.fft(np.exp(-t * dt / tau)) * np.fft.fft(irf)))
+    m0 = m0 / m0.sum() * photons
+    data = np.random.default_rng(0).poisson(m0, size=(30, n)).astype(float) + shift
+    p0 = np.array([0.6, 2.5, photons / 40.0, photons / 40.0])
+    params, _, _ = nb.fitFreeTau(data, np.maximum(data, 0.0), np.zeros(30), irf, np.arange(n), dt,
+                                 p0, np.array([0.05, 0.05, 0.0, 0.0]),
+                                 np.array([20.0, 20.0, 1e6, 1e6]), 200, 1e-8)
+    gaps = _deviance_gap(data, params, irf, dt)
+    assert gaps.max() < 0.01, gaps.max()

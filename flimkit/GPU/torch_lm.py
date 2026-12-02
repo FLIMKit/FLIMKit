@@ -29,7 +29,9 @@ def _evaluate(torch, p, ne, data, w, bg, irf_f, irf_sum, idx, dt, n_bins, want_j
     if want_jac == False:
         return cost, None, None
     wm = torch.sqrt(torch.clamp(mm, min=1.0))
-    res = (model - data) / wm
+    # the deviance's exact slope times wm, as nb_freetau
+    slope = torch.where(pos, 1.0 - data / mm, torch.ones_like(mm))
+    res = torch.where(model > 1e-12, slope, torch.zeros_like(mm)) * wm
     z_fit = z[..., idx]
     jac = torch.cat([(amps * drdt)[..., None] * z_fit, y_fit], dim=1)
     jac = (jac / wm[:, None, :]).transpose(1, 2)

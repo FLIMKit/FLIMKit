@@ -7,6 +7,9 @@
 - A fit backend can take the per-pixel distribution fit with two or more components through `batch_dist_fit`, which receives the start point, bounds and IRF the CPU path uses. A backend without it, or one that returns `None`, leaves the fit on the CPU as before.
 - A fit backend that sets `dist_scan_blocked = True` gets one-component distribution scans of images over 1 GB, which FLIMKit otherwise keeps on the CPU because its built-in GPU backends do not split the scan.
 
+### Changed
+- Free-tau per-pixel fits in numba, numba.cuda and torch step along the exact slope of the Poisson deviance. Their steps used (model - data) / model with the model floored at one count, which is the slope only where the model is at least one count and the data are positive, so they stopped above the minimum at low counts and on background-subtracted data. On 30 synthetic bi-exponential pixels the deviance sat up to 4.7 above the minimum at 100 photons, 0.5 at 1,000, and 2.9 with negative bins; it is now within 0.01. `fitter_version` goes to 29.
+
 ## [0.15.1] - 2026-11-30
 
 ### Added
