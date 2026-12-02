@@ -1762,11 +1762,6 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
     w_hi = widths_g.max() * 5.0
     tau_grid = np.logspace(np.log10(max(tau_lo, 1e-12)), np.log10(tau_hi), n_tau_grid)
     width_grid = np.logspace(np.log10(max(w_lo, 1e-12)), np.log10(w_hi), n_width_grid)
-    print(f'  Building distribution basis grid ({n_tau_grid}×{n_width_grid})...')
-    basis, param_pairs = build_dist_basis_grid(
-        tcspc_res, n_bins, irf_fixed, tau_grid, width_grid, dist_type, rep_period_s=rep_period_s)
-    basis_fit = basis[:, fit_idx]
-    bb_grid = np.maximum((basis_fit.astype(np.float64) ** 2).sum(axis=1), 1e-20).astype(np.float32)
     maps = dict(
         intensity = stack.sum(axis=2),
         tau_mean_amp = np.full((ny, nx), np.nan),
@@ -1782,6 +1777,12 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
     if tvb_on:
         maps['tvb_scale'] = np.full((ny, nx), np.nan)
     if n_components == 1:
+        # the scan's basis; the fit with more components does not use it
+        print(f'  Building distribution basis grid ({n_tau_grid}×{n_width_grid})...')
+        basis, param_pairs = build_dist_basis_grid(
+            tcspc_res, n_bins, irf_fixed, tau_grid, width_grid, dist_type, rep_period_s=rep_period_s)
+        basis_fit = basis[:, fit_idx]
+        bb_grid = np.maximum((basis_fit.astype(np.float64) ** 2).sum(axis=1), 1e-20).astype(np.float32)
         backend = None
         if use_gpu is not False:
             backend = gpu_backend if gpu_backend is not None else (

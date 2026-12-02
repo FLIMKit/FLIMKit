@@ -332,3 +332,12 @@ def test_use_gpu_false_keeps_the_distribution_fit_off_the_backend():
     backend = DistFit()
     maps, _ = _dist_fit_2(backend, use_gpu=False)
     assert backend.calls == []
+
+
+def test_a_two_component_fit_does_not_build_the_one_component_basis(monkeypatch):
+    from flimkit.FLIM import fitters
+    built = []
+    monkeypatch.setattr(fitters, 'build_dist_basis_grid', lambda *a, **k: built.append(1))
+    maps, _ = _dist_fit_2(DistFit())
+    assert 'from_addon' in maps
+    assert built == []
