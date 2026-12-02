@@ -246,3 +246,21 @@ def test_a_backend_that_blocks_the_dist_scan_gets_big_images(monkeypatch):
     maps = _dist_fit(backend)
     assert backend.calls == 1
     assert 'from_addon' in maps
+
+
+class DecliningBlockedDistScan(BlockedDistScan):
+
+    def batch_dist_scan_unimodal(self, stack, *args, **kwargs):
+        self.calls += 1
+        return None
+
+
+def test_a_big_image_the_blocked_backend_declines_does_not_reach_its_fallback(monkeypatch):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_GPU_MAX_DIST_STACK_BYTES', 10)
+    backend = DecliningBlockedDistScan()
+    backend.fallback_backend = DistScan()
+    maps = _dist_fit(backend)
+    assert backend.calls == 1
+    assert backend.fallback_backend.calls == 0
+    assert 'from_addon' not in maps
