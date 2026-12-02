@@ -341,3 +341,18 @@ def test_a_two_component_fit_does_not_build_the_one_component_basis(monkeypatch)
     maps, _ = _dist_fit_2(DistFit())
     assert 'from_addon' in maps
     assert built == []
+
+
+def test_a_pulse_period_shorter_than_the_histogram_raises_for_two_components():
+    with pytest.raises(ValueError, match='period'):
+        _dist_fit_2(None, use_gpu=False, rep_period_ns=3.0)
+
+
+class NoDistFit(PluginBackend):
+    pass
+
+
+def test_a_backend_without_the_distribution_fit_is_not_asked(capsys):
+    maps, _ = _dist_fit_2(NoDistFit())
+    assert 'batch_dist_fit' not in capsys.readouterr().out
+    assert np.isfinite(maps['tau_center_2']).any()

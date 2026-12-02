@@ -1756,6 +1756,8 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
     tau_centers_g = global_popt[:n_components]
     widths_g = global_popt[n_components:2 * n_components]
     irf_fixed = build_full_irf(irf_prompt, shift, sigma, 0.0, 1.0, n_bins)
+    # raises for a period shorter than the histogram, whichever fit follows
+    n_grid = period_grid_bins(rep_period_s, tcspc_res, n_bins)
     tau_lo = max(tau_centers_g.min() / 5.0, 1e-12)   if tau_min_ns is None else tau_min_ns * 1e-9
     tau_hi = tau_centers_g.max() * 5.0               if tau_max_ns is None else tau_max_ns * 1e-9
     w_lo = widths_g.min() / 5.0
@@ -1901,10 +1903,15 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
             backend = gpu_backend if gpu_backend is not None else (
                 None if _gpu_backend_cache is _GPU_BACKEND_UNSET else _gpu_backend_cache
             )
-        if backend is not None:
+        from ..GPU._base import GPUBackend
+
+        def _has_dist_fit(b):
+            fn = getattr(type(b), 'batch_dist_fit', None)
+            return fn is not None and fn is not GPUBackend.batch_dist_fit
+        if backend is not None and (_has_dist_fit(backend)
+                                    or _has_dist_fit(getattr(backend, 'fallback_backend', None))):
             # the IRF the model below uses: shifted, not broadened (it is called with
             # fit_sigma False), on the period grid
-            n_grid = period_grid_bins(rep_period_s, tcspc_res, n_bins)
             irf_px = np.pad(build_full_irf(irf_prompt, shift, 0.0, 0.0, 1.0, n_bins),
                             (0, n_grid - n_bins))
             _maps = _backend_call(
