@@ -430,7 +430,9 @@ class _UIBuilder:
         prefs = cfg.get_section('preferences')
         pref_win = tk.Toplevel(self.root)
         pref_win.title('Preferences')
-        pref_win.geometry('540x480')
+        from flimkit import plugins
+        plug_settings = plugins.settings()
+        pref_win.geometry('540x' + str(480 + 32 * len(plug_settings)))
         pref_win.resizable(False, False)
         main_frame = ttk.Frame(pref_win, padding=10)
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -494,6 +496,25 @@ class _UIBuilder:
         paths_box.insert('1.0', '\n'.join(plugins.config_dirs()))
         ttk.Button(plug_frame, text='Add folder...', width=14,
                    command=lambda: self._add_plugin_folder(paths_box)).pack(anchor='w')
+        setting_boxes = []
+        if plug_settings:
+            ttk.Label(plug_frame, text='Plugin settings (used from the next fit):',
+                      font=('TkDefaultFont', 10)).pack(anchor='w', pady=(10, 0))
+        for ps in plug_settings:
+            row = ttk.Frame(plug_frame)
+            row.pack(anchor='w', fill='x', pady=(2, 0))
+            ttk.Label(row, text=ps.label + ':').pack(side='left')
+            if ps.kind == 'int':
+                lo = ps.minimum if ps.minimum is not None else -2 ** 31
+                hi = ps.maximum if ps.maximum is not None else 2 ** 31
+                box = ttk.Spinbox(row, from_=lo, to=hi, width=10)
+                box.set(str(ps.value))
+            else:
+                box = ttk.Combobox(row, values=[label for _, label in ps.choices],
+                                   state='readonly', width=30)
+                box.current([value for value, _ in ps.choices].index(ps.value))
+            box.pack(side='left', padx=(6, 0))
+            setting_boxes.append((ps, box))
         ttk.Label(plug_frame, text='Changes take effect on the next start.',
                   foreground='grey').pack(anchor='w', pady=(8, 0))
         btn_frame = ttk.Frame(main_frame)
@@ -506,10 +527,28 @@ class _UIBuilder:
                     note.select(files_frame)
                     messagebox.showerror('Default machine IRF', problem, parent=pref_win)
                     return
+            chosen = []
+            for ps, box in setting_boxes:
+                if ps.kind == 'int':
+                    try:
+                        value = int(box.get().strip())
+                    except ValueError:
+                        value = None
+                    if value is None or not ps.accepts(value):
+                        note.select(plug_frame)
+                        messagebox.showerror(
+                            'Plugin settings', f'{ps.label} must be a whole number from '
+                            f'{ps.minimum} to {ps.maximum}.', parent=pref_win)
+                        return
+                else:
+                    value = ps.choices[box.current()][0]
+                chosen.append((ps.id, value))
             plugins.set_plugins_enabled(enabled_var.get())
             plugins.allow_user_plugins(user_var.get())
             plugins.set_config_dirs(
                 [line.strip() for line in paths_box.get('1.0', 'end').splitlines()])
+            for setting_id, value in chosen:
+                plugins.set_setting(setting_id, value)
             cfg.update_section('preferences', {
                 'colormap': cmap_var.get(),
                 'font_size': font_var.get(),

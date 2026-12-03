@@ -204,3 +204,63 @@ def test_without_addons_auto_still_returns_the_builtin(monkeypatch):
     monkeypatch.setattr(GPU, 'BUILTIN', ('mlx',))
     monkeypatch.setattr(GPU, '_try_mlx', FakeBuiltin)
     assert isinstance(GPU.get_backend(), FakeBuiltin)
+
+
+class DistScan(PluginBackend):
+
+    def __init__(self):
+        self.calls = 0
+
+    def batch_dist_scan_unimodal(self, stack, *args, **kwargs):
+        self.calls += 1
+        return {'intensity': stack.sum(axis=2), 'from_addon': np.ones(stack.shape[:2])}
+
+
+class BlockedDistScan(DistScan):
+    dist_scan_blocked = True
+
+
+def _dist_fit(backend):
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    stack = np.random.default_rng(0).poisson(20.0, size=(2, 2, 64)).astype(np.float32)
+    irf = np.zeros(64)
+    irf[5] = 1.0
+    return fit_per_pixel_dist(stack, 1e-10, 64, irf, np.array([2e-9, 0.5e-9, 1.0, 0.0]), 1,
+                              'gaussian', fit_bg=False, min_photons=1, n_tau_grid=4,
+                              n_width_grid=3, gpu_backend=backend)
+
+
+def test_the_dist_scan_size_limit_holds_for_an_unblocked_backend(monkeypatch):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_GPU_MAX_DIST_STACK_BYTES', 10)
+    backend = DistScan()
+    maps = _dist_fit(backend)
+    assert backend.calls == 0
+    assert 'from_addon' not in maps
+
+
+def test_a_backend_that_blocks_the_dist_scan_gets_big_images(monkeypatch):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_GPU_MAX_DIST_STACK_BYTES', 10)
+    backend = BlockedDistScan()
+    maps = _dist_fit(backend)
+    assert backend.calls == 1
+    assert 'from_addon' in maps
+
+
+class DecliningBlockedDistScan(BlockedDistScan):
+
+    def batch_dist_scan_unimodal(self, stack, *args, **kwargs):
+        self.calls += 1
+        return None
+
+
+def test_a_big_image_the_blocked_backend_declines_does_not_reach_its_fallback(monkeypatch):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_GPU_MAX_DIST_STACK_BYTES', 10)
+    backend = DecliningBlockedDistScan()
+    backend.fallback_backend = DistScan()
+    maps = _dist_fit(backend)
+    assert backend.calls == 1
+    assert backend.fallback_backend.calls == 0
+    assert 'from_addon' not in maps

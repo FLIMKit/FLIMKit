@@ -15,7 +15,7 @@ ROCm version, `torch.__version__`, RAM, and OS.
 
 Two cards, both through section C.
 
-| | RTX 3070 Ti | RTX A5000 |
+| | 8 GB GPU | Linux GPU |
 | --- | --- | --- |
 | VRAM | 8 GB | 25.4 GB |
 | Grid scan, 1024 square | 14.9 s against 67.8 s | 8.35 s against 52.1 s |
@@ -25,8 +25,7 @@ Two cards, both through section C.
 | 32 MB block disagreement | 10 pixels, 0.009954542882180561 ns | identical |
 | Peak device memory | not recorded | 8.61 GB |
 
-The A5000 run was on Python 3.14.7, torch 2.13.0+cu126, numpy 2.4.2, 24 cores,
-269 GB of memory.
+The Linux GPU run was on torch 2.13.0+cu126 and numpy 2.4.2, with 24 cores.
 
 Three things came out of it.
 
@@ -43,7 +42,7 @@ block boundary.
 Smaller blocks were faster, not slower: 1.10 s at 32 MB, 2.10 s at the 256 MB
 default, 4.83 s at 4096 MB. That is worth a look on its own.
 
-The A5000 also turned up a resolution limit in the one exponential scan, which
+The Linux GPU also turned up a resolution limit in the one exponential scan, which
 is written up below under D6.
 
 ## Before anything
@@ -173,7 +172,7 @@ pixel and the cost is their difference, around 1.8e4, so about two and a half
 digits are lost to cancellation. Neighbouring grid points differ in cost by
 roughly one part in ten thousand, which sits at the float32 floor.
 
-Measured on the A5000: the kernel picked grid index 796 where float64 on the
+Measured on the Linux GPU: the kernel picked grid index 796 where float64 on the
 same arrays picked 795, with the two costs 17882.08 and 17883.53. The `bd`
 matmul itself was accurate to 2.6e-07 relative, so the loss is in the cost, not
 the product. Rewriting the selection as an argmax over the projection does not
@@ -294,7 +293,7 @@ point of the exercise.
 `torch_backend.py` and `mlx_backend.py` bound the device module and then handed
 everything to `_scipy_parallel_free_tau_fit`, a `ThreadPoolExecutor` over scipy
 `least_squares` holding the GIL where the CPU path used a process pool. On the
-Mac the device copies were 0.01 s of 74.2 s, and on the A5000 the GPU route
+Mac the device copies were 0.01 s of 74.2 s, and on the Linux GPU the GPU route
 cost 55 seconds: 125.9 s against 70.4 s for the same field and the same answer.
 
 A free-tau fit no longer reaches those two functions. It runs the numba kernel
@@ -394,8 +393,8 @@ Against scipy on a clean 4 vCPU container, 256 bins, 50 ps bins, tau 0.6 and
 | C, 4 threads | 83 us/px | 60 us/px |
 | median / 95th tau difference against scipy | 0.04 / 1.43 ps | under 0.01 ps |
 
-**K1. A clean GPU rerun.** Every number from the first Misha run is inflated: a
-Tdarr transcoding container was taking about 345 per cent CPU throughout and was
+**K1. A clean GPU rerun.** Every number from the first Windows GPU run is inflated: a
+background process was taking about 345 per cent CPU throughout and was
 only noticed at the end. numba measured anywhere from 109 to 209 us/px for the
 same work across runs. What it showed, in us/px, with a torch prototype rather
 than the numba.cuda kernel that shipped:
@@ -407,14 +406,14 @@ than the numba.cuda kernel that shipped:
 | 262k px, 2,000 ph | 135 | 50 | 550 |
 | 20k px, 50,000 ph | 77 | 63 | 71 |
 
-Rerun with Tdarr stopped: numba on the CPU, and numba.cuda, at 20k and 262k
+Rerun with that process stopped: numba on the CPU, and numba.cuda, at 20k and 262k
 pixels at 2,000 photons and 20k at 50,000. The shipped kernel is float64 and
 measured 76 us/px against 274 on the same machine's CPU, so the torch f64 row is
 not the kernel we have. The question K1 answers is whether the GPU still only
 wins on large images, and where the crossover is.
 
 **K2. Does float32 buy anything on top of that.** The torch prototype was 11
-times faster in float32 than float64 on the A2000 at 262k pixels, because
+times faster in float32 than float64 on the Windows GPU at 262k pixels, because
 consumer and workstation NVIDIA cards have poor float64 throughput. Apple has
 none at all: MPS rejects float64 and MLX runs it on the CPU. Typical float32
 error was a median 0.17 to 0.26 ps and a 99th percentile of 6 to 10 ps at 2,000
@@ -441,7 +440,7 @@ before building anything.
 looks like a C finding rather than a numba one. The C pool went from 137.5 to
 85.5 us/px on an image with a dim block and a bright one when it took 256-pixel
 chunks instead of one block per thread. `numba.set_parallel_chunksize` does the
-same for `prange`, which is static by default. On a 10-core M4, 8,192 pixels at
+same for `prange`, which is static by default. On an M4 Mac, 8,192 pixels at
 256 bins, half at 400 photons and half at 5,000 in contiguous halves, which is
 the layout that should punish static blocks:
 
@@ -451,7 +450,7 @@ the layout that should punish static blocks:
 | omp | 9.61 | 9.76 | 16.65 | 18.53 |
 
 us/px, best of three, parameters identical either way. So 0.83x to 1.04x, and
-not worth adding on that evidence. Misha has 4 cores against this machine's 10,
+not worth adding on that evidence. The Windows PC has 4 cores against the Mac's 10,
 which is where the C number came from, so settle it there if it matters.
 
 **K5. Neyman weighting bias.** Pre-existing, and the numba kernel keeps it
@@ -492,7 +491,7 @@ free-tau kernel for an NVIDIA card, one thread per pixel in double precision,
 with bounded launches and per-pixel state so the Windows watchdog is safe, and a
 non-zero return falls back to the C kernel.
 
-Built and measured on cruk-ubuntu, one RTX A5000, CUDA 12.1, 48 cores. nvcc
+Built and measured on the Linux machine, one GPU, CUDA 12.1, 48 cores. nvcc
 built it unchanged. Against the C kernel on the same data, 65,536 pixels per
 case, the worst single-pixel lifetime difference was 0.010 ps at 400 photons,
 0.0002 ps at 120, 0.740 ps on three exponentials, 2.911 ps with a fit window
@@ -513,9 +512,9 @@ next launch and still agreed, so the bounded-launch machinery that keeps the
 Windows watchdog happy has now been exercised rather than assumed.
 
 It is slower than the C kernel on that machine, 69.44, 9.99 and 5.11 us/px
-against 6.21, 2.81 and 2.67. The fit is float64 and an A5000 runs double
-precision at a small fraction of its float32 rate, and 48 cores is a lot of CPU
-to beat. The gap closes from 11x to 1.9x as the batch grows, which is the fixed
+against 6.21, 2.81 and 2.67. The fit is float64 and that GPU runs double
+precision at a small fraction of its float32 rate, and the C kernel had 48
+cores. The gap closes from 11x to 1.9x as the batch grows, which is the fixed
 per-launch cost being amortised, so a larger field narrows it further but does
 not turn it round.
 

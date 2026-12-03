@@ -1787,18 +1787,22 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
             backend = gpu_backend if gpu_backend is not None else (
                 None if _gpu_backend_cache is _GPU_BACKEND_UNSET else _gpu_backend_cache
             )
-        if backend is not None and stack.nbytes > _GPU_MAX_DIST_STACK_BYTES:
+        # a backend that splits the scan into blocks says so with dist_scan_blocked
+        if (backend is not None and getattr(backend, 'dist_scan_blocked', False) != True
+                and stack.nbytes > _GPU_MAX_DIST_STACK_BYTES):
             print(f'  [per-pixel] {stack.nbytes/1e9:.1f} GB cube exceeds GPU limit '
                   f'({_GPU_MAX_DIST_STACK_BYTES/1e9:.1f} GB); the distribution scan is not blocked, using the CPU path')
             backend = None
         if backend is not None:
+            # past the limit only the backend that blocks may have it, not its fallback
             _maps = _backend_call(
                 backend, 'batch_dist_scan_unimodal',
                 stack, basis_fit, bb_grid, param_pairs,
                 irf_fixed, tcspc_res, n_bins, dist_type,
                 min_photons, progress_callback,
                 tvb_profile=tvb_profile if tvb_on else None,
-                fit_tvb=tvb_on, fit_idx=fit_idx)
+                fit_tvb=tvb_on, fit_idx=fit_idx,
+                use_fallback=stack.nbytes <= _GPU_MAX_DIST_STACK_BYTES)
             if _maps is not None:
                 return _maps
         flat = stack.reshape(ny * nx, n_bins).astype(np.float32)

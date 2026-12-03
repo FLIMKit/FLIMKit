@@ -38,6 +38,11 @@ from flimkit.plugins.registry import (
     startup,
     startups,
     register_tool,
+    register_setting,
+    Setting,
+    get_setting,
+    set_setting,
+    settings,
     sniffers,
     sources,
     tool,
@@ -75,6 +80,11 @@ from flimkit.plugins.loader import (
 )
 
 __all__ = [
+    'register_setting',
+    'Setting',
+    'get_setting',
+    'set_setting',
+    'settings',
     'startups',
     'startup',
     'run_startups',

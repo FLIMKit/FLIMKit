@@ -1305,7 +1305,7 @@ All defaults live in `flimkit/configs.py` and can be overridden via CLI args or 
 
 ### Tri-exponential accuracy and DE starts
 
-Up to 0.14 a tri-exponential summed fit landed somewhere different for each differential-evolution seed. On 10 synthetic tri-exponential decays at 10^6 photons, fitted 128 times each with only the seed changed, single runs were off by anything from 0.02 % to 83 %. The error of a run is the median over its three lifetimes of |τ_fit / τ_true - 1|.
+Up to 0.14 a tri-exponential summed fit landed somewhere different for each differential-evolution seed. On 10 synthetic tri-exponential decays at 10<sup>6</sup> photons, fitted 128 times each with only the seed changed, single runs were off by anything from 0.02 % to 83 %. The error of a run is the median over its three lifetimes of |τ_fit / τ_true - 1|.
 
 ![Lifetime error of each of 128 DE runs on each of 10 tri-exponential decays, with the median per decay](https://raw.githubusercontent.com/FLIMKit/FLIMKit/main/Docs/images/multistart/seed_lottery.png)
 
@@ -1321,9 +1321,9 @@ Keeping the lowest polished cost of several seeds helped, and the gain flattened
 
 ![Each run's polished cost above the best run for the same decay against its lifetime error](https://raw.githubusercontent.com/FLIMKit/FLIMKit/main/Docs/images/multistart/cost_vs_error.png)
 
-The scatter turned out to come from the Levenberg-Marquardt polish after DE, not from several separate minima. It worked on the raw parameters, lifetimes of about 10^-9 s beside amplitudes of about 10^5, and stopped before it reached the bottom. Starting the same polish from the true lifetimes reached a lower deviance than DE on all 10 decays. From 0.15.0 the polish works on log10 of the lifetimes with ten times the evaluation budget, and DE then reaches the same deviance as the start from the truth on all 10. Every seed now lands on the same fit, so one start is the default again.
+The scatter turned out to come from the Levenberg-Marquardt polish after DE, not from several separate minima. It worked on the raw parameters, lifetimes of about 10<sup>-9</sup> s beside amplitudes of about 10<sup>5</sup>, and stopped before it reached the bottom. Starting the same polish from the true lifetimes reached a lower deviance than DE on all 10 decays. From 0.15.0 the polish works on log10 of the lifetimes with ten times the evaluation budget, and DE then reaches the same deviance as the start from the truth on all 10. Every seed now lands on the same fit, so one start is the default again.
 
-| 3-exp, 10^6 photons, paired IRF | Long τ | Mid τ | Short τ | Time per fit |
+| 3-exp, 10<sup>6</sup> photons, paired IRF | Long τ | Mid τ | Short τ | Time per fit |
 |---|---|---|---|---|
 | FLIMKit 0.15.0, 1 start | 0.4 % | 2.1 % | 3.3 % | 5 s |
 | FLIMKit 0.15.0, 12 starts | 0.4 % | 2.1 % | 3.3 % | 41 s |
@@ -1333,27 +1333,27 @@ The scatter turned out to come from the Levenberg-Marquardt polish after DE, not
 | SymPhoTime 64 | 0.6 % | 7.8 % | 8.6 % | |
 | SPCImage | 14.9 % | 127 % | 55 % | |
 
-The values are medians over the same 10 decays, all fitted with the same measured IRF. Times are for one core. For one- and two-exponential decays 0.14.1 was already as close to the truth as LAS X or closer, for example 0.7 % against 1.4 % on the short lifetime of a two-exponential decay. The remaining error at 10^6 photons is two to five times the Cramér-Rao bound for these decays (0.1, 0.7 and 1.4 % for the long, mid and short lifetimes at 1σ) and doesn't come from the optimiser, because the start from the truth lands in the same place. I have not found where it comes from.
+The values are medians over the same 10 decays, all fitted with the same measured IRF. Times are for one core. For one- and two-exponential decays 0.14.1 was already as close to the truth as LAS X or closer, for example 0.7 % against 1.4 % on the short lifetime of a two-exponential decay. The remaining error at 10<sup>6</sup> photons is two to five times the Cramér-Rao bound for these decays (0.1, 0.7 and 1.4 % for the long, mid and short lifetimes at 1σ) and doesn't come from the optimiser, because the start from the truth lands in the same place. I have not found where it comes from.
 
-More starts can still be asked for, with `--n-starts` on the command line, DE starts in Expert Fit Settings, or `n_starts=` on `fit_summed` and `fit_summed_tail`. Start k uses seed `--seed` + k, and the run with the lowest polished Poisson cost is kept. Bootstrap refits always use one start. The summary records `n_starts`, `start_costs` (the polished cost of each start, `None` where the polish failed), `n_near_best` (starts within 10^-3 relative of the best cost) and the winning `seed`. If a second start ever reaches a lower cost than the first, that is worth reporting.
+More starts can still be asked for, with `--n-starts` on the command line, DE starts in Expert Fit Settings, or `n_starts=` on `fit_summed` and `fit_summed_tail`. Start k uses seed `--seed` + k, and the run with the lowest polished Poisson cost is kept. Bootstrap refits always use one start. The summary records `n_starts`, `start_costs` (the polished cost of each start, `None` where the polish failed), `n_near_best` (starts within 10<sup>-3</sup> relative of the best cost) and the `seed` of the start kept. If a second start ever reaches a lower cost than the first, that is worth reporting.
 
 DE updates its population the same way whatever the number of workers, so a fit with the same seed gives the same result on one core or many. Before 0.15.0 a single-core fit used a different update rule, so single-core results moved slightly.
 
 ### Low photon counts
 
-Below about 10^5 photons a three-exponential decay doesn't hold enough information to pin down three lifetimes, whatever the fitting tool. The Cramér-Rao bound gives the smallest scatter any unbiased fit can reach. For the same 10 decays, at 1σ:
+Below about 10<sup>5</sup> photons a three-exponential decay doesn't hold enough information to pin down three lifetimes, whatever the fitting tool. The Cramér-Rao bound gives the smallest scatter any unbiased fit can reach. For the same 10 decays, at 1σ:
 
 | Photons | Long τ | Mid τ | Short τ |
 |---|---|---|---|
-| 10^6 | 0.1 % | 0.7 % | 1.4 % |
-| 10^4 | 1.1 % | 6.5 % | 13.9 % |
-| 10^3 | 3.7 % | 21 % | 44 % |
+| 10<sup>6</sup> | 0.1 % | 0.7 % | 1.4 % |
+| 10<sup>4</sup> | 1.1 % | 6.5 % | 13.9 % |
+| 10<sup>3</sup> | 3.7 % | 21 % | 44 % |
 
 Holding every lifetime of every one of these decays within 10 % takes about 45,000 photons. Low counts are still FLIMKit's weak spot for three exponentials, as they are for every tool: 0.15.0 changes what is reported, not what the photons can resolve. Below that the fit surface is a flat valley. A fit lands near wherever it started, so a fit that starts near the expected lifetimes, for example from values typed in by hand, can look better than DE without fitting the data any better.
 
 FLIMKit reports what the data can support. When any lifetime of a two- or three-exponential fit is uncertain by more than 10 % (from the bootstrap if it ran, otherwise from the curvature), the summary sets `components_resolved` to false, and the terminal, the Fit Summary and the ROI result lead with the mean lifetimes and mark the components as not resolved. The mean lifetimes are well determined even when the components are not. On the same 10 decays:
 
-| What is reported | 10^4 photons | 10^3 photons |
+| What is reported | 10<sup>4</sup> photons | 10<sup>3</sup> photons |
 |---|---|---|
 | Three free lifetimes, short τ | 33 % off | 76 % off |
 | Free fit, intensity-weighted mean lifetime | 0.5 % off | 1.9 % off |
@@ -2060,6 +2060,8 @@ This window reports import failures. A plugin that imports fine but fails when i
 | Load from `~/.flimkit/plugins` | `plugins.allow_user_plugins` | `false` | The switch for the user folder. If the folder already has files the first time FLIMKit starts, you get asked once |
 | Extra plugin folders | `plugins.paths` | empty | More folders to scan, loaded without the user-folder switch since adding one is already a deliberate choice |
 
+Below them, under **Plugin settings**, is a dropdown for each setting a loaded plugin has registered with `register_setting` (see [Settings a plugin owns](#settings-a-plugin-owns)). These are saved to the `plugin_settings` section of `~/.flimkit/config.json` and apply from the next fit, not the next start.
+
 Loading order is built-ins, then installed packages, then `~/.flimkit/plugins`, then `FLIMKIT_PLUGIN_PATH`, then `plugins.paths`. Ids have to be unique across all of them and the first registration wins, so a later plugin cannot take over an earlier one's menu entry.
 
 ### Turning one off
@@ -2608,6 +2610,11 @@ You do not have to cover every fit. A method that is missing, raises `NotImpleme
 
 A `batch_fixed_tau` that takes `estimator='nnls'` has to return the exact NNLS amplitudes. Projecting onto the basis and setting negative amplitudes to zero is only the same thing with one component: with two, it disagreed with the CPU on 43 % of the pixels of a 512×512 tissue image. `subset_solvers` and `pick_nnls` in `flimkit/GPU/_base.py` give the exact answer from one matrix product, or decline the case and let FLIMKit solve it.
 
+Two class attributes tell FLIMKit what a backend can take beyond the basics:
+
+- `free_tau_rep_period = True`: its `batch_free_tau_fit` models the decay left over from earlier laser pulses, so FLIMKit sends it `rep_period_s` for incomplete-decay fits. Without it those fits stay off the backend.
+- `dist_scan_blocked = True`: its `batch_dist_scan_unimodal` splits the image into blocks, so FLIMKit sends it images over the 1 GB that the one-component distribution scan otherwise keeps on the CPU.
+
 How one is chosen:
 
 - With `auto`, the default, add-on backends are tried first, lowest `priority` first, and the first one whose factory returns an object is used. Installing one is a deliberate act, so it goes ahead of the built-ins.
@@ -2661,6 +2668,26 @@ threshold = cfg.get('threshold', 10)
 ```
 
 That writes to a `plugin:my_plugin` section of `~/.flimkit/config.json`, which FLIMKit itself never reads. A plugin cannot reach the `expert` or `preferences` sections through this, so it cannot change how the fitters behave behind your back.
+
+To let the user choose a value in `File > Preferences... > Plugins`, register it:
+
+```python
+from flimkit.plugins import register_setting, get_setting
+
+register_setting('my_plugin.mode', 'My plugin fits with',
+                 [('fast', 'Fast'), ('exact', 'Exact')], default='exact')
+
+mode = get_setting('my_plugin.mode')    # 'fast' or 'exact'
+```
+
+A whole number gets a spin box instead, and Preferences refuses a value outside the range when you save:
+
+```python
+register_setting('my_plugin.port', 'My plugin port', kind='int', default=8800,
+                 minimum=1024, maximum=65535)
+```
+
+Choices are values or `(value, label)` pairs; the label is shown and the value is stored, in the `plugin_settings` section of `~/.flimkit/config.json`. `get_setting` returns the default until the user picks something, and also when the stored value is no longer one of the choices. Read it when you need it rather than once at import, so a change in Preferences applies from the next fit. Headless runs, the web UI and the bridges have no Preferences window and read the same value. `set_setting(id, value)` changes it from code. Setting ids are unique across plugins, and a plugin that fails to load takes its settings with it. `register_setting` is new after FLIMKit 0.15.1; to run on older versions, import it inside a `try` and fall back to your default.
 
 ### Figures in a plugin window
 
@@ -2836,13 +2863,13 @@ Restart the app, since a newly built default is picked up at startup, or set it 
 **Per-pixel fitting is very slow**  
 That's expected for large FOVs on CPU. Try increasing `--binning` to aggregate pixels before fitting, or switch to summed-only mode if you don't need spatial maps. If you have a supported GPU (Apple Silicon, NVIDIA, AMD) and ran `python install.py`, GPU acceleration is detected and used automatically, no extra flags needed.
 
-`--free-tau-perpixel` with n_exp ≥ 2 does not go through those GPU backends. It runs a numba Levenberg-Marquardt, on the CPU everywhere and on an NVIDIA GPU through numba.cuda when numba-cuda is installed. On real data that is 140 to 150x faster than the SciPy-per-pixel loop it replaced on a 10-core M4. A 4-thread PC with an RTX A2000 fits 3-component pixels at 76 µs/px on the GPU against 274 µs/px on its CPU. The tail model, a time-varying background, pile-up in the model and more than three components still run SciPy per pixel, as do `FLIMKIT_NUMBA_FREETAU=0` and a numba that will not load. `FLIMKIT_NUMBA_CUDA=0` keeps the fit on the CPU.
+`--free-tau-perpixel` with n_exp ≥ 2 does not go through those GPU backends. It runs a numba Levenberg-Marquardt, on the CPU everywhere and on an NVIDIA GPU through numba.cuda when numba-cuda is installed. On real data that is 140 to 150x faster than the SciPy-per-pixel loop it replaced on an M4 Mac. A 4-thread Windows PC with a smaller NVIDIA GPU fits 3-component pixels at 76 µs/px on the GPU against 274 µs/px on its CPU. The tail model, a time-varying background, pile-up in the model and more than three components still run SciPy per pixel, as do `FLIMKIT_NUMBA_FREETAU=0` and a numba that will not load. `FLIMKIT_NUMBA_CUDA=0` keeps the fit on the CPU.
 
 Free τ can be accelerated considerably further by [flimkit-accelerator-plugin](https://github.com/FLIMKit/flimkit-accelerator-plugin), an optional add-on with C and CUDA fit backends. It is not required: without it the numba fit above runs, and the fitted values are the same kind of answer either way. Install it, and with `auto` its backend is tried before numba (see [Fit backends](#fit-backends)). `FLIMKIT_FIT_BACKEND=cpu` turns it off again.
 
 FLIMKit asks numba for its `workqueue` threading layer unless `NUMBA_THREADING_LAYER` is already set. numba's OpenMP layer aborts the process with `OMP: Error #15` when PyTorch has already loaded its own OpenMP runtime, which happens as soon as anything touches cell masking or a torch GPU backend. The two layers fit 8,192 pixels in the same time here, 6.2 against 6.3 µs/px, so this costs nothing measurable.
 
-The per-pixel GPU fit works in blocks, and `FLIMKIT_GPU_BLOCK_BYTES` sets the budget for one block in bytes. The default is 32 MB on CUDA and ROCm and 256 MB on MLX, and either way it is clamped to half of the free device memory. The CUDA default came off an RTX A5000, where anything above 32 MB costs a flat 2x because the card has 6 MB of L2 and the fast region is where the basis and a block stay resident. It does not generalise: an RTX A2000, with less L2, shows no cliff at all and is about 10 per cent slower at 32 MB than at 256 MB. Every budget returns identical lifetimes, so this is speed only.
+The per-pixel GPU fit works in blocks, and `FLIMKIT_GPU_BLOCK_BYTES` sets the budget for one block in bytes. The default is 32 MB on CUDA and ROCm and 256 MB on MLX, and either way it is clamped to half of the free device memory. The CUDA default came off one NVIDIA GPU, where anything above 32 MB costs a flat 2x because the card has 6 MB of L2 and the fast region is where the basis and a block stay resident. It does not generalise: a smaller GPU, with less L2, shows no cliff at all and is about 10 per cent slower at 32 MB than at 256 MB. Every budget returns identical lifetimes, so this is speed only.
 
 **Tile stitching produces visible seams**  
 Check that the max drift setting isn't too restrictive. If registration looks fine but seams persist, it's likely a sample contrast issue at tile boundaries rather than a registration failure.
