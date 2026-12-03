@@ -1,5 +1,6 @@
 import time
 import os
+import threading
 import io
 import contextlib
 import numpy as np
@@ -27,6 +28,7 @@ from ..configs import MIN_PHOTONS_PERPIX
 
 _GPU_BACKEND_UNSET = object()
 _gpu_backend_cache = _GPU_BACKEND_UNSET
+_gpu_backend_lock = threading.Lock()
 _GPU_MAX_DIST_STACK_BYTES = 1_000_000_000
 _NUMBA_FREE_TAU_BLOCK_BYTES = 1_000_000_000
 _FREE_TAU_WARN_PIXELS = 50_000
@@ -44,7 +46,7 @@ def resolve_n_starts(n_starts, n_exp):
     return int(n_starts)
 
 def _de_multistart(cost_fn, bounds, n_exp, lo, hi, residuals,
-                   de_popsize, de_maxiter, workers, polish, n_starts, seed):
+                   de_popsize, de_maxiter, workers, polish, n_starts, seed, vectorized=False):
     n = resolve_n_starts(n_starts, n_exp)
     bounds_log = list(bounds)
     for i in range(n_exp):
@@ -58,9 +60,10 @@ def _de_multistart(cost_fn, bounds, n_exp, lo, hi, residuals,
         de_res = differential_evolution(
             cost_fn, bounds=bounds_log,
             maxiter=de_maxiter, popsize=de_popsize,
-            workers=workers, seed=seed + k,
+            workers=1 if vectorized == True else workers, seed=seed + k,
             updating='deferred',
             init='sobol',
+            vectorized=vectorized,
             disp=False)
         popt = de_res.x.copy()
         popt[:n_exp] = 10.0 ** popt[:n_exp]
@@ -137,12 +140,29 @@ def warmup_gpu_backend():
         global _gpu_backend_cache
         if _gpu_backend_cache is not _GPU_BACKEND_UNSET:
             return
-        try:
-            from flimkit.GPU import get_backend
-            _gpu_backend_cache = get_backend()
-        except Exception:
-            _gpu_backend_cache = None
+        with _gpu_backend_lock:
+            _init_gpu_backend()
     threading.Thread(target=_warmup, daemon=True).start()
+
+def _summed_cost_on_backend(*args, **kwargs):
+    # the backend's whole-population DE cost, or None; waits for the backend, as the
+    # DE is the summed fit's only use of it
+    from ..GPU._base import GPUBackend
+    with _gpu_backend_lock:
+        backend = _init_gpu_backend()
+    while backend is not None:
+        fn = getattr(type(backend), 'summed_de_cost', None)
+        if fn is not None and fn is not GPUBackend.summed_de_cost:
+            try:
+                cost = backend.summed_de_cost(*args, **kwargs)
+            except NotImplementedError:
+                cost = None
+            if cost is not None:
+                print(f'  DE cost on {backend!r}, one call per generation')
+                return cost
+        fallback = getattr(backend, 'fallback_backend', None)
+        backend = fallback if fallback is not backend else None
+    return None
 
 def _backend_call(backend, method, *args, use_fallback=True, **kwargs):
     fn = getattr(backend, method, None)
@@ -312,14 +332,20 @@ def fit_summed(decay, tcspc_res, n_bins, irf_prompt,
         popt_work = from_scaled(best_res.x)
         message = best_res.message
     elif optimizer == 'de':
-        if cost_function == 'poisson':
+        cost_fn = _summed_cost_on_backend(
+            decay_work, irf_prompt, fit_idx, tcspc_res, n_bins, n_exp, bg_fixed,
+            has_tail, fit_bg, fit_sigma, cost_function=cost_function,
+            weights=weights if cost_function == 'chi2' else None,
+            tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync, rep_period_s=rep_period_s)
+        vectorized = cost_fn is not None
+        if vectorized == False and cost_function == 'poisson':
             cost_fn = _DECostPoissonLogTau(
                 tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed,
                 has_tail, fit_bg, fit_sigma,
                 fit_idx, decay_work,
                 tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync,
                 rep_period_s=rep_period_s)
-        else:
+        elif vectorized == False:
             cost_fn = _DECostLogTau(
                 tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed,
                 has_tail, fit_bg, fit_sigma,
@@ -328,7 +354,7 @@ def fit_summed(decay, tcspc_res, n_bins, irf_prompt,
                 rep_period_s=rep_period_s)
         popt_work, message, multistart = _de_multistart(
             cost_fn, bounds, n_exp, lo, hi, residuals,
-            de_popsize, de_maxiter, workers, polish, n_starts, seed)
+            de_popsize, de_maxiter, workers, polish, n_starts, seed, vectorized=vectorized)
     else:
         raise ValueError(f'Unknown optimizer: {optimizer!r}')
     popt_original = popt_work.copy()

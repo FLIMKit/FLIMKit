@@ -356,3 +356,69 @@ def test_a_backend_without_the_distribution_fit_is_not_asked(capsys):
     maps, _ = _dist_fit_2(NoDistFit())
     assert 'batch_dist_fit' not in capsys.readouterr().out
     assert np.isfinite(maps['tau_center_2']).any()
+
+def _summed_decay():
+    from flimkit.FLIM.models import reconvolution_model
+    p = np.array([3.0e-9, 0.6e-9, 2e4, 3e4, 0.0, 20.0])
+    m = reconvolution_model(p, 0.097e-9, 300, _summed_irf(), 2, 0.0, False, True, False)
+    return np.random.default_rng(3).poisson(m).astype(float)
+
+def _summed_irf():
+    x = np.arange(300)
+    g = np.exp(-0.5 * ((x - 12) / 1.5) ** 2)
+    return g / g.sum()
+
+class SummedCost(PluginBackend):
+    def __init__(self, decline=False):
+        self.calls = []
+        self.decline = decline
+
+    def summed_de_cost(self, decay, irf_prompt, fit_idx, tcspc_res, n_bins, n_exp, bg_fixed,
+                       has_tail, fit_bg, fit_sigma, cost_function='poisson', weights=None,
+                       tvb_profile=None, fit_tvb=False, n_sync=None, rep_period_s=None, **kwargs):
+        from flimkit.FLIM.models import _DECostLogTau, _DECostPoissonLogTau
+        self.calls.append(cost_function)
+        if self.decline == True:
+            return None
+        args = (tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed, has_tail, fit_bg, fit_sigma,
+                fit_idx, decay)
+        kw = dict(tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync, rep_period_s=rep_period_s)
+        if cost_function == 'poisson':
+            one = _DECostPoissonLogTau(*args, **kw)
+        else:
+            one = _DECostLogTau(*(args + (weights,)), **kw)
+        def cost(X):
+            X = np.asarray(X)
+            if X.ndim == 1:
+                return one(X)
+            return np.array([one(X[:, i]) for i in range(X.shape[1])])
+        return cost
+
+def _summed(backend, monkeypatch, cost_function='poisson'):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_gpu_backend_cache', backend)
+    popt, summary = fitters.fit_summed(_summed_decay(), 0.097e-9, 300, _summed_irf(), False, True, False,
+                                       2, 0.1, 10.0, workers=1, cost_function=cost_function, de_maxiter=60)
+    return popt
+
+@pytest.mark.parametrize('cost_function', ['poisson', 'chi2'])
+def test_the_summed_de_scores_its_population_on_the_backend(monkeypatch, cost_function):
+    backend = SummedCost()
+    plain = _summed(None, monkeypatch, cost_function)
+    got = _summed(backend, monkeypatch, cost_function)
+    assert backend.calls == [cost_function]
+    np.testing.assert_array_equal(got, plain)
+
+def test_a_declined_summed_cost_runs_the_de_in_python(monkeypatch):
+    backend = SummedCost(decline=True)
+    plain = _summed(None, monkeypatch)
+    got = _summed(backend, monkeypatch)
+    assert backend.calls == ['poisson']
+    np.testing.assert_array_equal(got, plain)
+
+def test_the_summed_cost_falls_through_to_the_displaced_backend(monkeypatch):
+    first = SummedCost(decline=True)
+    second = SummedCost()
+    first.fallback_backend = second
+    _summed(first, monkeypatch)
+    assert first.calls == ['poisson'] and second.calls == ['poisson']
