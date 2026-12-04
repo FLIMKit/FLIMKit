@@ -1469,7 +1469,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             from pathlib import Path
             import json
             from datetime import datetime
-            import numpy as np
             base_path = Path(path)
             if base_path.is_file():
                 session_file = base_path.parent / f'{base_path.stem}.roi_session.npz'
@@ -1541,7 +1540,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _load_roi_session(self, session_path: str) -> dict:
         try:
-            import numpy as np
             data = load_session_npz(session_path)
             loaded = {}
             for key in data:
@@ -1565,7 +1563,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import json
-            import numpy as np
             ptu_path = Path(ptu_path)
             session_file = ptu_path.parent / f'{ptu_path.stem}.roi_session.npz'
             if session_file.exists():
@@ -1715,7 +1712,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import json
-            import numpy as np
             session_file = Path(output_dir) / 'roi_session.npz'
             if not session_file.exists():
                 return
@@ -1792,7 +1788,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def load_roi_fit(self, npz_path: str) -> dict:
         try:
-            import numpy as np
             data = load_session_npz(npz_path)
             loaded = {}
             for key in data:
@@ -1810,7 +1805,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import shutil
-            import numpy as np
             session_source = None
             if self._current_session_file:
                 session_source = Path(self._current_session_file)
@@ -1860,7 +1854,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _load_fitted_data_from_file(self, npz_path: str, suppress_popups: bool = False):
         try:
-            import numpy as np
             import json
             from pathlib import Path
             fit_result = self.load_roi_fit(npz_path)
@@ -2174,7 +2167,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from flimkit.utils.export_png import lifetime_limits, save_colorbar
             from pathlib import Path
-            import numpy as np
             import matplotlib.pyplot as plt
             fmt = format.lower()
             print(f'[Export Images] Exporting {len(image_dict)} images in {fmt.upper()} format to {output_dir}')
@@ -3730,7 +3722,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _populate_zstack_summary_from_dir(self, group_dir):
         import json
-        import numpy as np
         if self._res is None:
             return
         group_dir = Path(group_dir)
@@ -4244,7 +4235,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             if irf is None:
                 return
             tcspc_ns = float(meta.get('tcspc_res_ns_mean', 0.05))
-            import numpy as np
             time_ns = np.arange(len(irf)) * tcspc_ns
             preview_parent = self._preview_frame_label
             if not hasattr(self, '_irf_plot_frame'):
@@ -4446,7 +4436,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         if global_summary.get('fixed_taus') == True:
             rows.append(('Lifetimes fixed', 'amplitudes fitted', ''))
         if taus is not None and len(taus) > 0:
-            import numpy as np
             taus = list(np.atleast_1d(taus))
             amps = list(np.atleast_1d(amps)) if amps is not None else []
             fracs = list(np.atleast_1d(fracs)) if fracs is not None else []
