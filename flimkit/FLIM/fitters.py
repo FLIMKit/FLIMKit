@@ -1,5 +1,6 @@
 import time
 import os
+import threading
 import io
 import contextlib
 import numpy as np
@@ -27,6 +28,7 @@ from ..configs import MIN_PHOTONS_PERPIX
 
 _GPU_BACKEND_UNSET = object()
 _gpu_backend_cache = _GPU_BACKEND_UNSET
+_gpu_backend_lock = threading.Lock()
 _GPU_MAX_DIST_STACK_BYTES = 1_000_000_000
 _NUMBA_FREE_TAU_BLOCK_BYTES = 1_000_000_000
 _FREE_TAU_WARN_PIXELS = 50_000
@@ -44,7 +46,7 @@ def resolve_n_starts(n_starts, n_exp):
     return int(n_starts)
 
 def _de_multistart(cost_fn, bounds, n_exp, lo, hi, residuals,
-                   de_popsize, de_maxiter, workers, polish, n_starts, seed):
+                   de_popsize, de_maxiter, workers, polish, n_starts, seed, vectorized=False):
     n = resolve_n_starts(n_starts, n_exp)
     bounds_log = list(bounds)
     for i in range(n_exp):
@@ -58,9 +60,10 @@ def _de_multistart(cost_fn, bounds, n_exp, lo, hi, residuals,
         de_res = differential_evolution(
             cost_fn, bounds=bounds_log,
             maxiter=de_maxiter, popsize=de_popsize,
-            workers=workers, seed=seed + k,
+            workers=1 if vectorized == True else workers, seed=seed + k,
             updating='deferred',
             init='sobol',
+            vectorized=vectorized,
             disp=False)
         popt = de_res.x.copy()
         popt[:n_exp] = 10.0 ** popt[:n_exp]
@@ -137,12 +140,29 @@ def warmup_gpu_backend():
         global _gpu_backend_cache
         if _gpu_backend_cache is not _GPU_BACKEND_UNSET:
             return
-        try:
-            from flimkit.GPU import get_backend
-            _gpu_backend_cache = get_backend()
-        except Exception:
-            _gpu_backend_cache = None
+        with _gpu_backend_lock:
+            _init_gpu_backend()
     threading.Thread(target=_warmup, daemon=True).start()
+
+def _summed_cost_on_backend(*args, **kwargs):
+    # the backend's whole-population DE cost, or None; waits for the backend, as the
+    # DE is the summed fit's only use of it
+    from ..GPU._base import GPUBackend
+    with _gpu_backend_lock:
+        backend = _init_gpu_backend()
+    while backend is not None:
+        fn = getattr(type(backend), 'summed_de_cost', None)
+        if fn is not None and fn is not GPUBackend.summed_de_cost:
+            try:
+                cost = backend.summed_de_cost(*args, **kwargs)
+            except NotImplementedError:
+                cost = None
+            if cost is not None:
+                print(f'  DE cost on {backend!r}, one call per generation')
+                return cost
+        fallback = getattr(backend, 'fallback_backend', None)
+        backend = fallback if fallback is not backend else None
+    return None
 
 def _backend_call(backend, method, *args, use_fallback=True, **kwargs):
     fn = getattr(backend, method, None)
@@ -312,14 +332,20 @@ def fit_summed(decay, tcspc_res, n_bins, irf_prompt,
         popt_work = from_scaled(best_res.x)
         message = best_res.message
     elif optimizer == 'de':
-        if cost_function == 'poisson':
+        cost_fn = _summed_cost_on_backend(
+            decay_work, irf_prompt, fit_idx, tcspc_res, n_bins, n_exp, bg_fixed,
+            has_tail, fit_bg, fit_sigma, cost_function=cost_function,
+            weights=weights if cost_function == 'chi2' else None,
+            tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync, rep_period_s=rep_period_s)
+        vectorized = cost_fn is not None
+        if vectorized == False and cost_function == 'poisson':
             cost_fn = _DECostPoissonLogTau(
                 tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed,
                 has_tail, fit_bg, fit_sigma,
                 fit_idx, decay_work,
                 tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync,
                 rep_period_s=rep_period_s)
-        else:
+        elif vectorized == False:
             cost_fn = _DECostLogTau(
                 tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed,
                 has_tail, fit_bg, fit_sigma,
@@ -328,7 +354,7 @@ def fit_summed(decay, tcspc_res, n_bins, irf_prompt,
                 rep_period_s=rep_period_s)
         popt_work, message, multistart = _de_multistart(
             cost_fn, bounds, n_exp, lo, hi, residuals,
-            de_popsize, de_maxiter, workers, polish, n_starts, seed)
+            de_popsize, de_maxiter, workers, polish, n_starts, seed, vectorized=vectorized)
     else:
         raise ValueError(f'Unknown optimizer: {optimizer!r}')
     popt_original = popt_work.copy()
@@ -1756,17 +1782,14 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
     tau_centers_g = global_popt[:n_components]
     widths_g = global_popt[n_components:2 * n_components]
     irf_fixed = build_full_irf(irf_prompt, shift, sigma, 0.0, 1.0, n_bins)
+    # raises for a period shorter than the histogram, whichever fit follows
+    n_grid = period_grid_bins(rep_period_s, tcspc_res, n_bins)
     tau_lo = max(tau_centers_g.min() / 5.0, 1e-12)   if tau_min_ns is None else tau_min_ns * 1e-9
     tau_hi = tau_centers_g.max() * 5.0               if tau_max_ns is None else tau_max_ns * 1e-9
     w_lo = widths_g.min() / 5.0
     w_hi = widths_g.max() * 5.0
     tau_grid = np.logspace(np.log10(max(tau_lo, 1e-12)), np.log10(tau_hi), n_tau_grid)
     width_grid = np.logspace(np.log10(max(w_lo, 1e-12)), np.log10(w_hi), n_width_grid)
-    print(f'  Building distribution basis grid ({n_tau_grid}×{n_width_grid})...')
-    basis, param_pairs = build_dist_basis_grid(
-        tcspc_res, n_bins, irf_fixed, tau_grid, width_grid, dist_type, rep_period_s=rep_period_s)
-    basis_fit = basis[:, fit_idx]
-    bb_grid = np.maximum((basis_fit.astype(np.float64) ** 2).sum(axis=1), 1e-20).astype(np.float32)
     maps = dict(
         intensity = stack.sum(axis=2),
         tau_mean_amp = np.full((ny, nx), np.nan),
@@ -1782,6 +1805,12 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
     if tvb_on:
         maps['tvb_scale'] = np.full((ny, nx), np.nan)
     if n_components == 1:
+        # the scan's basis; the fit with more components does not use it
+        print(f'  Building distribution basis grid ({n_tau_grid}×{n_width_grid})...')
+        basis, param_pairs = build_dist_basis_grid(
+            tcspc_res, n_bins, irf_fixed, tau_grid, width_grid, dist_type, rep_period_s=rep_period_s)
+        basis_fit = basis[:, fit_idx]
+        bb_grid = np.maximum((basis_fit.astype(np.float64) ** 2).sum(axis=1), 1e-20).astype(np.float32)
         backend = None
         if use_gpu is not False:
             backend = gpu_backend if gpu_backend is not None else (
@@ -1895,6 +1924,29 @@ def fit_per_pixel_dist(stack, tcspc_res, n_bins, irf_prompt,
         hi_px = np.array([tau_hi_s] * n_components + [w_hi_s] * n_components + [amp_hi] * n_components) / unit_px
         p0_px = np.concatenate([tau_centers_g, widths_g,
                                 np.full(n_components, fit_stack_max / n_components)]) / unit_px
+        backend = None
+        if use_gpu is not False:
+            backend = gpu_backend if gpu_backend is not None else (
+                None if _gpu_backend_cache is _GPU_BACKEND_UNSET else _gpu_backend_cache
+            )
+        from ..GPU._base import GPUBackend
+
+        def _has_dist_fit(b):
+            fn = getattr(type(b), 'batch_dist_fit', None)
+            return fn is not None and fn is not GPUBackend.batch_dist_fit
+        if backend is not None and (_has_dist_fit(backend)
+                                    or _has_dist_fit(getattr(backend, 'fallback_backend', None))):
+            # the IRF the model below uses: shifted, not broadened (it is called with
+            # fit_sigma False), on the period grid
+            irf_px = np.pad(build_full_irf(irf_prompt, shift, 0.0, 0.0, 1.0, n_bins),
+                            (0, n_grid - n_bins))
+            _maps = _backend_call(
+                backend, 'batch_dist_fit',
+                stack, irf_px, tcspc_res, n_bins, n_components, dist_type,
+                p0_px, lo_px, hi_px, unit_px, min_photons, progress_callback,
+                fit_idx=fit_idx, rep_period_s=rep_period_s)
+            if _maps is not None:
+                return _maps
         def _fit_pixel_dist(flat_idx):
             d = flat[flat_idx].astype(np.float64)
             d_fit = d[fit_idx]

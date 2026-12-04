@@ -264,3 +264,161 @@ def test_a_big_image_the_blocked_backend_declines_does_not_reach_its_fallback(mo
     assert backend.calls == 1
     assert backend.fallback_backend.calls == 0
     assert 'from_addon' not in maps
+
+
+class DistFit(PluginBackend):
+
+    def __init__(self, answer=True):
+        self.calls = []
+        self.answer = answer
+
+    def batch_dist_fit(self, stack, irf, tcspc_res, n_bins, n_components, dist_type,
+                       p0, lo, hi, unit, min_photons, progress_callback=None, **kwargs):
+        self.calls.append(dict(irf=irf, n_components=n_components, dist_type=dist_type, p0=p0,
+                               lo=lo, hi=hi, unit=unit, min_photons=min_photons, **kwargs))
+        if self.answer == False:
+            return None
+        return {'intensity': stack.sum(axis=2), 'from_addon': np.ones(stack.shape[:2])}
+
+
+def _dist_fit_2(backend, use_gpu='auto', rep_period_ns=None):
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    stack = np.random.default_rng(1).poisson(30.0, size=(2, 2, 64)).astype(np.float32)
+    irf = np.zeros(64)
+    irf[5] = 1.0
+    popt = np.array([0.8e-9, 3e-9, 0.2e-9, 0.5e-9, 1.0, 1.0, 1.5])
+    return fit_per_pixel_dist(stack, 1e-10, 64, irf, popt, 2, 'lorentzian', fit_bg=False,
+                              min_photons=1, gpu_backend=backend, use_gpu=use_gpu,
+                              fit_idx=np.arange(4, 60), rep_period_ns=rep_period_ns), stack
+
+
+def test_a_two_component_distribution_fit_goes_to_the_backend_first():
+    from flimkit.FLIM.irf_tools import build_full_irf
+    backend = DistFit()
+    maps, stack = _dist_fit_2(backend)
+    assert 'from_addon' in maps
+    call = backend.calls[0]
+    assert call['n_components'] == 2 and call['dist_type'] == 'lorentzian'
+    assert call['min_photons'] == 1
+    assert np.array_equal(call['fit_idx'], np.arange(4, 60))
+    # the IRF the CPU's per-pixel model uses: shifted, not broadened
+    irf = np.zeros(64)
+    irf[5] = 1.0
+    assert np.array_equal(call['irf'], build_full_irf(irf, 1.5, 0.0, 0.0, 1.0, 64))
+    top = float(stack[..., 4:60].max())
+    assert np.allclose(call['unit'], [1e-9] * 4 + [1.0] * 2)
+    assert np.allclose(call['p0'], [0.8, 3.0, 0.2, 0.5, top / 2, top / 2])
+    assert np.allclose(call['lo'], [0.16, 0.16, 0.04, 0.04, 0.0, 0.0])
+    assert np.allclose(call['hi'], [15.0, 15.0, 2.5, 2.5, 10 * top, 10 * top])
+
+
+def test_the_period_reaches_the_backend_with_the_irf_padded_to_it():
+    backend = DistFit()
+    _dist_fit_2(backend, rep_period_ns=12.5)
+    call = backend.calls[0]
+    assert call['rep_period_s'] == pytest.approx(12.5e-9)
+    assert call['irf'].size == 125
+
+
+def test_a_declined_distribution_fit_runs_on_the_cpu():
+    backend = DistFit(answer=False)
+    maps, _ = _dist_fit_2(backend)
+    assert len(backend.calls) == 1
+    assert 'from_addon' not in maps
+    assert np.isfinite(maps['tau_center_2']).any()
+
+
+def test_use_gpu_false_keeps_the_distribution_fit_off_the_backend():
+    backend = DistFit()
+    maps, _ = _dist_fit_2(backend, use_gpu=False)
+    assert backend.calls == []
+
+
+def test_a_two_component_fit_does_not_build_the_one_component_basis(monkeypatch):
+    from flimkit.FLIM import fitters
+    built = []
+    monkeypatch.setattr(fitters, 'build_dist_basis_grid', lambda *a, **k: built.append(1))
+    maps, _ = _dist_fit_2(DistFit())
+    assert 'from_addon' in maps
+    assert built == []
+
+
+def test_a_pulse_period_shorter_than_the_histogram_raises_for_two_components():
+    with pytest.raises(ValueError, match='period'):
+        _dist_fit_2(None, use_gpu=False, rep_period_ns=3.0)
+
+
+class NoDistFit(PluginBackend):
+    pass
+
+
+def test_a_backend_without_the_distribution_fit_is_not_asked(capsys):
+    maps, _ = _dist_fit_2(NoDistFit())
+    assert 'batch_dist_fit' not in capsys.readouterr().out
+    assert np.isfinite(maps['tau_center_2']).any()
+
+def _summed_decay():
+    from flimkit.FLIM.models import reconvolution_model
+    p = np.array([3.0e-9, 0.6e-9, 2e4, 3e4, 0.0, 20.0])
+    m = reconvolution_model(p, 0.097e-9, 300, _summed_irf(), 2, 0.0, False, True, False)
+    return np.random.default_rng(3).poisson(m).astype(float)
+
+def _summed_irf():
+    x = np.arange(300)
+    g = np.exp(-0.5 * ((x - 12) / 1.5) ** 2)
+    return g / g.sum()
+
+class SummedCost(PluginBackend):
+    def __init__(self, decline=False):
+        self.calls = []
+        self.decline = decline
+
+    def summed_de_cost(self, decay, irf_prompt, fit_idx, tcspc_res, n_bins, n_exp, bg_fixed,
+                       has_tail, fit_bg, fit_sigma, cost_function='poisson', weights=None,
+                       tvb_profile=None, fit_tvb=False, n_sync=None, rep_period_s=None, **kwargs):
+        from flimkit.FLIM.models import _DECostLogTau, _DECostPoissonLogTau
+        self.calls.append(cost_function)
+        if self.decline == True:
+            return None
+        args = (tcspc_res, n_bins, irf_prompt, n_exp, bg_fixed, has_tail, fit_bg, fit_sigma,
+                fit_idx, decay)
+        kw = dict(tvb_profile=tvb_profile, fit_tvb=fit_tvb, n_sync=n_sync, rep_period_s=rep_period_s)
+        if cost_function == 'poisson':
+            one = _DECostPoissonLogTau(*args, **kw)
+        else:
+            one = _DECostLogTau(*(args + (weights,)), **kw)
+        def cost(X):
+            X = np.asarray(X)
+            if X.ndim == 1:
+                return one(X)
+            return np.array([one(X[:, i]) for i in range(X.shape[1])])
+        return cost
+
+def _summed(backend, monkeypatch, cost_function='poisson'):
+    from flimkit.FLIM import fitters
+    monkeypatch.setattr(fitters, '_gpu_backend_cache', backend)
+    popt, summary = fitters.fit_summed(_summed_decay(), 0.097e-9, 300, _summed_irf(), False, True, False,
+                                       2, 0.1, 10.0, workers=1, cost_function=cost_function, de_maxiter=60)
+    return popt
+
+@pytest.mark.parametrize('cost_function', ['poisson', 'chi2'])
+def test_the_summed_de_scores_its_population_on_the_backend(monkeypatch, cost_function):
+    backend = SummedCost()
+    plain = _summed(None, monkeypatch, cost_function)
+    got = _summed(backend, monkeypatch, cost_function)
+    assert backend.calls == [cost_function]
+    np.testing.assert_array_equal(got, plain)
+
+def test_a_declined_summed_cost_runs_the_de_in_python(monkeypatch):
+    backend = SummedCost(decline=True)
+    plain = _summed(None, monkeypatch)
+    got = _summed(backend, monkeypatch)
+    assert backend.calls == ['poisson']
+    np.testing.assert_array_equal(got, plain)
+
+def test_the_summed_cost_falls_through_to_the_displaced_backend(monkeypatch):
+    first = SummedCost(decline=True)
+    second = SummedCost()
+    first.fallback_backend = second
+    _summed(first, monkeypatch)
+    assert first.calls == ['poisson'] and second.calls == ['poisson']

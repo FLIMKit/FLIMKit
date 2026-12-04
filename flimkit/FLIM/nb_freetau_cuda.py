@@ -65,7 +65,9 @@ def _evaluate(irf, mask, n, ne, irf_sum, dt, p, data, w_data, b, bg, A, g):
         else:
             cost += 2.0 * mm
         wi = math.sqrt(mm if mm > 1.0 else 1.0)
-        ri = (m - di) / wi
+        # the deviance's exact slope times wi, as nb_freetau
+        slope = ((1.0 - di / mm) if di > 0.0 else 1.0) if m > 1e-12 else 0.0
+        ri = slope * wi
         for j in range(ne):
             jq[j] = p[ne + j] * z[j] * drdt[j] / wi
             jq[ne + j] = y[j] / wi

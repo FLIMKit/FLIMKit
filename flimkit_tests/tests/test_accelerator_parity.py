@@ -119,3 +119,36 @@ def test_accelerator_matches_cpu_distribution(dist_type, tvb):
         b = np.asarray(addon[key], dtype=float)
         assert np.array_equal(np.isnan(a), np.isnan(b)), key
         assert np.allclose(a, b, rtol=1e-9, atol=1e-9, equal_nan=True), key
+
+
+@pytest.mark.parametrize('dist_type', ['gaussian', 'lorentzian'])
+def test_accelerator_matches_cpu_two_component_distribution(dist_type):
+    if accel.ABI_VERSION < 10:
+        pytest.skip('this add-on has no two-component distribution fit')
+    from flimkit.FLIM.fitters import fit_per_pixel_dist
+    from flimkit.FLIM.models import dist_reconvolution_model
+    p = np.array([0.8e-9, 3.0e-9, 0.15e-9, 0.4e-9, 0.5, 0.5, 0.0])
+    model = dist_reconvolution_model(p, RES, N_BINS, _irf(), 2, dist_type, 0.0, False, False)
+    model = model / model.max() * 2000.0 + 3.0
+    stack = np.random.default_rng(50).poisson(model, size=(4, 4, N_BINS)).astype(np.float32)
+    start = np.array([0.88e-9, 3.3e-9, 0.135e-9, 0.36e-9, 0.5, 0.5, 0.0])
+    kw = dict(stack=stack, tcspc_res=RES, n_bins=N_BINS, irf_prompt=_irf(), global_popt=start,
+              n_components=2, dist_type=dist_type, fit_bg=False, min_photons=50)
+    used = []
+
+    class Spy(accel.CKernels):
+        def batch_dist_fit(self, *args, **kwargs):
+            maps = accel.CKernels.batch_dist_fit(self, *args, **kwargs)
+            used.append(maps is not None)
+            return maps
+
+    cpu = fit_per_pixel_dist(**kw, use_gpu=False)
+    addon = fit_per_pixel_dist(**kw, gpu_backend=Spy(_lib, accel.load_cuda_library()))
+    assert used == [True], 'the add-on did not fit'
+    assert sorted(cpu) == sorted(addon)
+    for key in cpu:
+        assert np.array_equal(np.isnan(cpu[key]), np.isnan(addon[key])), key
+    # both are local fits of the same deviance from the same start; on two separate
+    # components they reach the same minimum
+    for key in ('tau_mean_amp', 'tau_mean_int'):
+        assert np.allclose(cpu[key], addon[key], rtol=1e-4, atol=0, equal_nan=True), key
