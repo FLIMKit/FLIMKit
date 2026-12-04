@@ -1855,7 +1855,7 @@ def tile_fit(interactive=False):
         ap.add_argument('--irf-fwhm',     type=float, default=IRF_FWHM)
         ap.add_argument('--irf-bins',     type=int,   default=IRF_BINS)
         ap.add_argument('--irf-fit-width',type=float, default=IRF_FIT_WIDTH)
-        ap.add_argument('--intensity-threshold', default=None)
+        ap.add_argument('--intensity-threshold', type=int, default=None)
         ap.add_argument('--tau-display-min', type=float, default=None)
         ap.add_argument('--tau-display-max', type=float, default=None)
         args = ap.parse_args()
