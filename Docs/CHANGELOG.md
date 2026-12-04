@@ -11,6 +11,10 @@
 ### Changed
 - Free-tau per-pixel fits in numba, numba.cuda and torch step along the exact slope of the Poisson deviance. Their steps used (model - data) / model with the model floored at one count, which is the slope only where the model is at least one count and the data are positive, so they stopped above the minimum at low counts and on background-subtracted data. On 30 synthetic bi-exponential pixels the deviance sat up to 4.7 above the minimum at 100 photons, 0.5 at 1,000, and 2.9 with negative bins; it is now within 0.01. `fitter_version` goes to 29.
 
+### Fixed
+- The summary table after a per-tile fit failed with an UnboundLocalError whenever its χ² rise row was skipped: a function-local `import numpy as np` made `np` local to the whole function. numpy is now imported once at the top of the GUI module.
+- `tile_fit --intensity-threshold` on the command line passed the threshold on as a string, and the fit failed comparing it with the pixel intensities. It is now read as an integer, as in the batch CLI. The GUI and the interactive prompts were not affected.
+
 ## [0.15.1] - 2026-11-30
 
 ### Added
