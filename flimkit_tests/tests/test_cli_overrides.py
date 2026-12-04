@@ -42,5 +42,16 @@ class TestCLIOverrides:
         assert tau_min == configs.Tau_min
 
 
+def test_tile_fit_intensity_threshold_is_int(monkeypatch):
+    import sys
+    import flimkit.interactive as fi
+    seen = {}
+    monkeypatch.setattr(fi, '_run_tile_fit', lambda a: seen.update(thr=a.intensity_threshold))
+    monkeypatch.setattr(sys, 'argv', ['tile_fit', '--xlif', 'core.xlif', '--ptu-dir', 'ptu',
+                                      '--output-dir', 'out', '--intensity-threshold', '5'])
+    fi.tile_fit(interactive=False)
+    assert seen['thr'] == 5
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

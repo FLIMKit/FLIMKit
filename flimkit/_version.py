@@ -1,5 +1,5 @@
-__version__ = '0.15.1'
-fitter_version = '28'
+__version__ = '0.15.2'
+fitter_version = '29'
 app_name = 'FLIMKitDEV' if '+dev' in __version__ else 'FLIMKit'
 
 roadmap = '''Flim program roadmap:
@@ -55,5 +55,6 @@ Need to add Phasor once added to the codebase, and update version to 1.0. And ad
 0.14.4 -> free-tau per-pixel fits fit the Poisson likelihood instead of a chi-squared weighted by the observed counts, which biased the lifetimes at low counts, so fitter_version goes to 26.
 0.15.0 -> the polish after differential evolution works on log10 of the lifetimes and converges, which takes a tri-exponential fit at 1e6 photons from 6.7 and 7.4% error on the mid and short lifetimes to 2.1 and 3.3%. Below about 1e5 photons the components still cannot be resolved by any fit. DE updates its population the same way on one core or many, so fitter_version goes to 27. When the components are not resolved the summary leads with the mean lifetimes, and ROI and phasor-cursor fits can fix the lifetimes from the image fit. An incomplete-decay term adds the decay left over from earlier pulses, off by default; flimkit-accelerator-plugin 0.3.0 carries it in C and CUDA.
 0.15.1 -> the fit window, exclusion bands and IRF shift bound reach every fit, where the tail model in stitch then fit, the tile and series fits and the ROI and cursor fits ignored them, and the torch and MLX backends solve the fixed-tau NNLS exactly instead of clamping, so fitter_version goes to 28. Session files load without pickle, project.json and config.json are written atomically and keep a .bak, and the web UI answers only localhost without a password.
+0.15.2 -> free-tau per-pixel fits in numba, numba.cuda and torch step along the exact slope of the Poisson deviance, which they missed where the model is below one count or the data are at or below zero, so they stopped above the minimum at low counts. fitter_version goes to 29. Fits with two or more distribution components can go to a fit backend through batch_dist_fit, and plugins can register settings.
 1.0.0 -> release version with all core features implemented and tested
 1.5.0 (or 2.0) -> validation of fitting results with known fluorophores.'''

@@ -430,7 +430,9 @@ class _UIBuilder:
         prefs = cfg.get_section('preferences')
         pref_win = tk.Toplevel(self.root)
         pref_win.title('Preferences')
-        pref_win.geometry('540x480')
+        from flimkit import plugins
+        plug_settings = plugins.settings()
+        pref_win.geometry('540x' + str(480 + 32 * len(plug_settings)))
         pref_win.resizable(False, False)
         main_frame = ttk.Frame(pref_win, padding=10)
         main_frame.pack(fill=tk.BOTH, expand=True)
@@ -494,6 +496,25 @@ class _UIBuilder:
         paths_box.insert('1.0', '\n'.join(plugins.config_dirs()))
         ttk.Button(plug_frame, text='Add folder...', width=14,
                    command=lambda: self._add_plugin_folder(paths_box)).pack(anchor='w')
+        setting_boxes = []
+        if plug_settings:
+            ttk.Label(plug_frame, text='Plugin settings (used from the next fit):',
+                      font=('TkDefaultFont', 10)).pack(anchor='w', pady=(10, 0))
+        for ps in plug_settings:
+            row = ttk.Frame(plug_frame)
+            row.pack(anchor='w', fill='x', pady=(2, 0))
+            ttk.Label(row, text=ps.label + ':').pack(side='left')
+            if ps.kind == 'int':
+                lo = ps.minimum if ps.minimum is not None else -2 ** 31
+                hi = ps.maximum if ps.maximum is not None else 2 ** 31
+                box = ttk.Spinbox(row, from_=lo, to=hi, width=10)
+                box.set(str(ps.value))
+            else:
+                box = ttk.Combobox(row, values=[label for _, label in ps.choices],
+                                   state='readonly', width=30)
+                box.current([value for value, _ in ps.choices].index(ps.value))
+            box.pack(side='left', padx=(6, 0))
+            setting_boxes.append((ps, box))
         ttk.Label(plug_frame, text='Changes take effect on the next start.',
                   foreground='grey').pack(anchor='w', pady=(8, 0))
         btn_frame = ttk.Frame(main_frame)
@@ -506,10 +527,28 @@ class _UIBuilder:
                     note.select(files_frame)
                     messagebox.showerror('Default machine IRF', problem, parent=pref_win)
                     return
+            chosen = []
+            for ps, box in setting_boxes:
+                if ps.kind == 'int':
+                    try:
+                        value = int(box.get().strip())
+                    except ValueError:
+                        value = None
+                    if value is None or not ps.accepts(value):
+                        note.select(plug_frame)
+                        messagebox.showerror(
+                            'Plugin settings', f'{ps.label} must be a whole number from '
+                            f'{ps.minimum} to {ps.maximum}.', parent=pref_win)
+                        return
+                else:
+                    value = ps.choices[box.current()][0]
+                chosen.append((ps.id, value))
             plugins.set_plugins_enabled(enabled_var.get())
             plugins.allow_user_plugins(user_var.get())
             plugins.set_config_dirs(
                 [line.strip() for line in paths_box.get('1.0', 'end').splitlines()])
+            for setting_id, value in chosen:
+                plugins.set_setting(setting_id, value)
             cfg.update_section('preferences', {
                 'colormap': cmap_var.get(),
                 'font_size': font_var.get(),
@@ -1430,7 +1469,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             from pathlib import Path
             import json
             from datetime import datetime
-            import numpy as np
             base_path = Path(path)
             if base_path.is_file():
                 session_file = base_path.parent / f'{base_path.stem}.roi_session.npz'
@@ -1502,7 +1540,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _load_roi_session(self, session_path: str) -> dict:
         try:
-            import numpy as np
             data = load_session_npz(session_path)
             loaded = {}
             for key in data:
@@ -1526,7 +1563,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import json
-            import numpy as np
             ptu_path = Path(ptu_path)
             session_file = ptu_path.parent / f'{ptu_path.stem}.roi_session.npz'
             if session_file.exists():
@@ -1676,7 +1712,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import json
-            import numpy as np
             session_file = Path(output_dir) / 'roi_session.npz'
             if not session_file.exists():
                 return
@@ -1753,7 +1788,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def load_roi_fit(self, npz_path: str) -> dict:
         try:
-            import numpy as np
             data = load_session_npz(npz_path)
             loaded = {}
             for key in data:
@@ -1771,7 +1805,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from pathlib import Path
             import shutil
-            import numpy as np
             session_source = None
             if self._current_session_file:
                 session_source = Path(self._current_session_file)
@@ -1821,7 +1854,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _load_fitted_data_from_file(self, npz_path: str, suppress_popups: bool = False):
         try:
-            import numpy as np
             import json
             from pathlib import Path
             fit_result = self.load_roi_fit(npz_path)
@@ -2135,7 +2167,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         try:
             from flimkit.utils.export_png import lifetime_limits, save_colorbar
             from pathlib import Path
-            import numpy as np
             import matplotlib.pyplot as plt
             fmt = format.lower()
             print(f'[Export Images] Exporting {len(image_dict)} images in {fmt.upper()} format to {output_dir}')
@@ -3691,7 +3722,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
 
     def _populate_zstack_summary_from_dir(self, group_dir):
         import json
-        import numpy as np
         if self._res is None:
             return
         group_dir = Path(group_dir)
@@ -4205,7 +4235,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             if irf is None:
                 return
             tcspc_ns = float(meta.get('tcspc_res_ns_mean', 0.05))
-            import numpy as np
             time_ns = np.arange(len(irf)) * tcspc_ns
             preview_parent = self._preview_frame_label
             if not hasattr(self, '_irf_plot_frame'):
@@ -4407,7 +4436,6 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         if global_summary.get('fixed_taus') == True:
             rows.append(('Lifetimes fixed', 'amplitudes fitted', ''))
         if taus is not None and len(taus) > 0:
-            import numpy as np
             taus = list(np.atleast_1d(taus))
             amps = list(np.atleast_1d(amps)) if amps is not None else []
             fracs = list(np.atleast_1d(fracs)) if fracs is not None else []

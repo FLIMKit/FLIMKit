@@ -131,6 +131,56 @@ class GPUBackend:
     ):
         raise NotImplementedError
 
+    def batch_dist_fit(
+        self,
+        stack,
+        irf,
+        tcspc_res,
+        n_bins,
+        n_components,
+        dist_type,
+        p0,
+        lo,
+        hi,
+        unit,
+        min_photons,
+        progress_callback=None,
+        fit_idx=None,
+        rep_period_s=None,
+        **kwargs,
+    ):
+        # Per-pixel distribution fit with two or more components. p0, lo and hi
+        # are the scaled start and bounds (centres, widths, amplitudes), unit
+        # their scale; irf is the IRF on the period grid. Returns the maps of
+        # fit_per_pixel_dist, or None to leave the fit to FLIMKit.
+        raise NotImplementedError
+
+    def summed_de_cost(
+        self,
+        decay,
+        irf_prompt,
+        fit_idx,
+        tcspc_res,
+        n_bins,
+        n_exp,
+        bg_fixed,
+        has_tail,
+        fit_bg,
+        fit_sigma,
+        cost_function='poisson',
+        weights=None,
+        tvb_profile=None,
+        fit_tvb=False,
+        n_sync=None,
+        rep_period_s=None,
+        **kwargs,
+    ):
+        # The summed fit's DE cost (models.py _DECostPoissonLogTau, or _DECostLogTau
+        # for chi2 with weights). Returns f(X): X is (n_params, S) with the
+        # lifetimes as log10 seconds, f returns the S costs, and a 1-D X gives one
+        # cost. None leaves the DE to FLIMKit.
+        raise NotImplementedError
+
 class _BackendMixin:
 
     def block_bytes(self):

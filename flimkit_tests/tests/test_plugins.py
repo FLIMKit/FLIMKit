@@ -787,6 +787,71 @@ def test_saving_preferences_writes_the_plugin_settings(menu_app, blank_config, m
     assert plugins.plugins_enabled() == False
 
 
+def test_preferences_shows_and_saves_a_plugin_setting(menu_app, blank_config):
+    import tkinter as tk
+    plugins.register_setting('demo.device', 'Demo fits on',
+                             [('auto', 'Auto'), ('cpu', 'CPU (C)'), ('gpu', 'GPU (CUDA)')])
+    menu_app._menu_preferences()
+    win = [w for w in menu_app.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    widgets = []
+
+    def walk(widget):
+        for child in widget.winfo_children():
+            widgets.append(child)
+            walk(child)
+    walk(win)
+    boxes = [w for w in widgets if w.winfo_class() == 'TCombobox'
+             and tuple(w.cget('values')) == ('Auto', 'CPU (C)', 'GPU (CUDA)')]
+    assert len(boxes) == 1
+    assert boxes[0].get() == 'Auto'
+    boxes[0].current(2)
+    [w for w in widgets if w.winfo_class() == 'TButton' and str(w.cget('text')) == 'Save'][0].invoke()
+    assert plugins.get_setting('demo.device') == 'gpu'
+
+
+def test_preferences_shows_and_saves_a_number_setting(menu_app, blank_config):
+    import tkinter as tk
+    plugins.register_setting('demo.port', 'Demo port', kind='int', default=8766,
+                             minimum=1024, maximum=65535)
+    menu_app._menu_preferences()
+    win = [w for w in menu_app.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    widgets = []
+
+    def walk(widget):
+        for child in widget.winfo_children():
+            widgets.append(child)
+            walk(child)
+    walk(win)
+    spins = [w for w in widgets if w.winfo_class() == 'TSpinbox' and w.get() == '8766']
+    assert len(spins) == 1
+    spins[0].set('9100')
+    [w for w in widgets if w.winfo_class() == 'TButton' and str(w.cget('text')) == 'Save'][0].invoke()
+    assert plugins.get_setting('demo.port') == 9100
+
+
+def test_preferences_refuses_a_number_out_of_range(menu_app, blank_config, monkeypatch):
+    import tkinter as tk
+    shown = []
+    monkeypatch.setattr('flimkit.UI.gui.messagebox.showerror',
+                        lambda title, msg, parent=None: shown.append(msg))
+    plugins.register_setting('demo.port', 'Demo port', kind='int', default=8766,
+                             minimum=1024, maximum=65535)
+    menu_app._menu_preferences()
+    win = [w for w in menu_app.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    widgets = []
+
+    def walk(widget):
+        for child in widget.winfo_children():
+            widgets.append(child)
+            walk(child)
+    walk(win)
+    [w for w in widgets if w.winfo_class() == 'TSpinbox' and w.get() == '8766'][0].set('80')
+    [w for w in widgets if w.winfo_class() == 'TButton' and str(w.cget('text')) == 'Save'][0].invoke()
+    assert plugins.get_setting('demo.port') == 8766
+    assert 'Demo port' in shown[0]
+    win.destroy()
+
+
 def test_a_failing_tool_is_reported_not_raised(clean_registry, monkeypatch):
     plugins.register_tool('boom', 'Boom', lambda app: 1 / 0)
     from flimkit.UI.gui import _UIBuilder

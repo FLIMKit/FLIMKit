@@ -14,7 +14,11 @@ def select_backend(name=None):
     try:
         matplotlib.use(requested)
     except Exception:
-        matplotlib.use(DEFAULT_BACKEND)
+        # without a display no interactive backend loads; keep the one in use
+        try:
+            matplotlib.use(DEFAULT_BACKEND)
+        except Exception:
+            pass
     _selected = matplotlib.get_backend()
     return _selected
 

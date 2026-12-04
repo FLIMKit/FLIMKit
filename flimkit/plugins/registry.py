@@ -10,6 +10,7 @@ _phasor_filters = {}
 _panel_buttons = {}
 _startups = {}
 _fit_backends = {}
+_settings = {}
 _version = 0
 _current_source = None
 MODALITIES = ('time', 'frequency', 'intensity')
@@ -119,7 +120,7 @@ def count():
     with _lock:
         return (len(_tools) + len(_formats) + len(_sniffers)
                 + len(_phasor_filters) + len(_panel_buttons) + len(_startups)
-                + len(_fit_backends))
+                + len(_fit_backends) + len(_settings))
 
 
 def register_tool(id, label, callback, menu='Tools', order=100, source=None):
@@ -435,10 +436,105 @@ def get_fit_backend(id):
         return _fit_backends.get(str(id).lower())
 
 
+class Setting:
+
+    def __init__(self, id, label, choices, default, source, kind='choice',
+                 minimum=None, maximum=None):
+        self.id = id
+        self.label = label
+        self.choices = choices
+        self.default = default
+        self.source = source
+        self.kind = kind
+        self.minimum = minimum
+        self.maximum = maximum
+
+    def accepts(self, value):
+        if self.kind == 'int':
+            if isinstance(value, bool) or not isinstance(value, int):
+                return False
+            return ((self.minimum is None or value >= self.minimum)
+                    and (self.maximum is None or value <= self.maximum))
+        return value in [p[0] for p in self.choices]
+
+    @property
+    def value(self):
+        return get_setting(self.id)
+
+    def __repr__(self):
+        return f'<Setting {self.id}={self.value!r} source={self.source!r}>'
+
+
+SETTINGS_SECTION = 'plugin_settings'
+SETTING_KINDS = ('choice', 'int')
+
+
+def register_setting(id, label, choices=None, default=None, source=None, kind='choice',
+                     minimum=None, maximum=None):
+    # kind 'choice': values or (value, label) pairs, the value is stored;
+    # kind 'int': a whole number from minimum to maximum, default required
+    if not id or not isinstance(id, str):
+        raise PluginError(f'setting id must be a non-empty string, got {id!r}')
+    if kind not in SETTING_KINDS:
+        raise PluginError(f'setting {id!r} kind must be one of {SETTING_KINDS}, got {kind!r}')
+    pairs = []
+    if kind == 'choice':
+        pairs = [tuple(c) if isinstance(c, (tuple, list)) else (c, str(c)) for c in choices or ()]
+        if len(pairs) == 0 or any(len(p) != 2 for p in pairs):
+            raise PluginError(f'setting {id!r} needs choices: values or (value, label) pairs')
+        if default is None:
+            default = pairs[0][0]
+    setting = Setting(id, label, pairs, default, source or _source(), kind, minimum, maximum)
+    if not setting.accepts(default):
+        raise PluginError(f'setting {id!r} default {default!r} is not an allowed value')
+    with _lock:
+        existing = _settings.get(id)
+        if existing is not None:
+            raise PluginError(
+                f'setting id {id!r} already registered by {existing.source!r}, '
+                f'refused from {setting.source!r}')
+        _settings[id] = setting
+        _bump()
+    return setting
+
+
+def settings():
+    with _lock:
+        found = list(_settings.values())
+    found.sort(key=lambda s: s.id)
+    return found
+
+
+def get_setting(id):
+    with _lock:
+        s = _settings.get(id)
+    if s is None:
+        return None
+    from flimkit.utils.config_manager import cfg
+    stored = cfg.get_section(SETTINGS_SECTION).get(id, s.default)
+    return stored if s.accepts(stored) else s.default
+
+
+def set_setting(id, value):
+    with _lock:
+        s = _settings.get(id)
+    if s is None:
+        raise PluginError(f'no setting {id!r} is registered')
+    if not s.accepts(value):
+        if s.kind == 'int':
+            raise PluginError(f'setting {id!r} must be a whole number from {s.minimum} '
+                              f'to {s.maximum}, got {value!r}')
+        raise PluginError(f'setting {id!r} cannot be {value!r}; choices are '
+                          f'{[p[0] for p in s.choices]!r}')
+    from flimkit.utils.config_manager import cfg
+    cfg.update_section(SETTINGS_SECTION, {id: value})
+
+
 def sources():
     with _lock:
         every = (list(_tools.values()) + list(_formats.values()) + list(_sniffers)
-                 + list(_phasor_filters.values()) + list(_fit_backends.values()))
+                 + list(_phasor_filters.values()) + list(_fit_backends.values())
+                 + list(_settings.values()))
     return sorted({t.source for t in every})
 
 
@@ -466,6 +562,9 @@ def _rollback(source):
         dropped += [k for k, b in _fit_backends.items() if b.source == source]
         for k in [k for k, b in _fit_backends.items() if b.source == source]:
             del _fit_backends[k]
+        dropped += [k for k, x in _settings.items() if x.source == source]
+        for k in [k for k, x in _settings.items() if x.source == source]:
+            del _settings[k]
         _bump()
     return dropped
 
@@ -479,4 +578,5 @@ def clear():
         _panel_buttons.clear()
         _startups.clear()
         _fit_backends.clear()
+        _settings.clear()
         _bump()
