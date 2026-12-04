@@ -1,6 +1,6 @@
 # FLIMKit Documentation
 
-> **v0.15.1** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
+> **v0.15.2** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
 
 > **Warning:** Active development. Cross-validate results with other software before drawing conclusions.
 

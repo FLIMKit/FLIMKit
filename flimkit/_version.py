@@ -1,4 +1,4 @@
-__version__ = '0.15.1'
+__version__ = '0.15.2'
 fitter_version = '29'
 app_name = 'FLIMKitDEV' if '+dev' in __version__ else 'FLIMKit'
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-04
+
 ### Added
 - Plugins can register settings with `register_setting`, which appear as dropdowns under Plugin settings in `File > Preferences... > Plugins` and are read with `get_setting`. A setting is either a list of choices or a whole number in a range (`kind='int'`).
 - A fit backend can take the per-pixel distribution fit with two or more components through `batch_dist_fit`, which receives the start point, bounds and IRF the CPU path uses. A backend without it, or one that returns `None`, leaves the fit on the CPU as before.
