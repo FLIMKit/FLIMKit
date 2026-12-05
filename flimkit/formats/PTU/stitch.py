@@ -153,6 +153,7 @@ def stitch_flim_tiles(
                 'tile_h': dy,
                 'tile_w': dx,
                 'ptu_name': t['file'],
+                'position_index': i,
             })
             cy = y0 + tile_y / 2.0
             cx = x0 + tile_x / 2.0
@@ -177,15 +178,14 @@ def stitch_flim_tiles(
             max_shift_px=reg_max_shift_px,
             verbose=verbose,
         )
-        for i, tr in enumerate(tile_results):
-            if i < len(tile_positions):
-                tile_positions[i]['pixel_y'] = tr['pixel_y']
-                tile_positions[i]['pixel_x'] = tr['pixel_x']
+        for tr in tile_results:
+            tile_positions[tr['position_index']]['pixel_y'] = tr['pixel_y']
+            tile_positions[tr['position_index']]['pixel_x'] = tr['pixel_x']
         _owner[:] = -1
         _min_dist2[:] = np.inf
         for ti, (hist_ti, y0_old, x0_old, h) in enumerate(_hists):
-            y0 = tile_positions[ti]['pixel_y'] if ti < len(tile_positions) else y0_old
-            x0 = tile_positions[ti]['pixel_x'] if ti < len(tile_positions) else x0_old
+            y0 = tile_results[ti]['pixel_y']
+            x0 = tile_results[ti]['pixel_x']
             y1 = min(y0 + h.shape[0], canvas_height)
             x1 = min(x0 + h.shape[1], canvas_width)
             dy, dx = y1 - y0, x1 - x0
@@ -490,6 +490,8 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
     if verbose:
         print(f'  Registration: {N_rows}r×{N_cols}c  '
               f'col_overlap={col_overlap}px  row_overlap={row_overlap}px')
+    for tr in tile_results:
+        tr['_y0'], tr['_x0'] = tr['pixel_y'], tr['pixel_x']
     orig_grid = {}
     for i, tr in enumerate(tile_results):
         try:
@@ -520,28 +522,32 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
     if verbose:
         print('  Pass A: column Y drift')
     col_shift = {}
+    col_shift_x = {}
     for ci in range(N_cols-1):
-        dys, confs = [], []
+        dys, dxs_c, confs = [], [], []
         for ri in range(N_rows):
             ti = orig_grid.get((ri, ci))
             tj = orig_grid.get((ri, ci+1))
             if ti is None or tj is None: continue
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
-            sa = _prep(Ii[:, col_pitch:col_pitch+col_overlap])
-            sb = _prep(Ij[:, :col_overlap])
+            cp = tile_results[tj]['_x0'] - tile_results[ti]['_x0']
+            sa = _prep(Ii[:, cp:])
+            sb = _prep(Ij[:, :tile_w - cp])
             mr = min(sa.shape[0], sb.shape[0])
             if mr<20 or sa[:mr].max()<0.5 or sb[:mr].max()<0.5: continue
             dy, dx, conf = _phase_corr_2d(sa[:mr], sb[:mr],
                                            max_shift_y=REG_MAX_SHIFT_Y,
                                            max_shift_x=max(4, col_overlap//4))
             if conf >= MIN_CONF:
-                dys.append(dy); confs.append(conf)
+                dys.append(dy); dxs_c.append(dx); confs.append(conf)
         if not dys:
             col_shift[ci] = 0.0
+            col_shift_x[ci] = 0.0
             continue
         s, _, _ = _mad_wmean(dys, confs, MAD_THRESHOLD)
         col_shift[ci] = s
+        col_shift_x[ci], _, _ = _mad_wmean(dxs_c, confs, MAD_THRESHOLD)
         if verbose:
             print(f'    col {orig_col_xs[ci]:5d}→{orig_col_xs[ci+1]:5d}: {s:+.2f}px')
     cum_col_y = np.zeros(N_cols)
@@ -549,11 +555,15 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
         cum_col_y[ci] = cum_col_y[ci-1] + col_shift.get(ci-1, 0.0)
     if verbose:
         print(f'    Cumulative: {[round(v,1) for v in cum_col_y]}')
+    cum_col_x = np.zeros(N_cols)
+    for ci in range(1, N_cols):
+        cum_col_x[ci] = cum_col_x[ci-1] + col_shift_x.get(ci-1, 0.0)
     for i, tr in enumerate(tile_results):
         ci = tr['_orig_col_idx']
         corr = int(round(float(cum_col_y[ci])))
         if corr:
-            tile_results[i]['pixel_y'] = max(0, tr['pixel_y'] + corr)
+            tile_results[i]['pixel_y'] = tr['pixel_y'] + corr
+        tile_results[i]['pixel_x'] = tr['pixel_x'] + int(round(float(cum_col_x[ci])))
     if verbose:
         print('  Pass B: row Y residual')
     row_shift_y = {}
@@ -565,8 +575,9 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
             if ti is None or tj is None: continue
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
-            sa = _prep(Ii[row_pitch:row_pitch+row_overlap, :])
-            sb = _prep(Ij[:row_overlap, :])
+            rp = tile_results[tj]['_y0'] - tile_results[ti]['_y0']
+            sa = _prep(Ii[rp:, :])
+            sb = _prep(Ij[:tile_h - rp, :])
             mr = min(sa.shape[0], sb.shape[0])
             mc = min(sa.shape[1], sb.shape[1])
             if mr<20 or sa[:mr,:mc].max()<0.5 or sb[:mr,:mc].max()<0.5: continue
@@ -592,7 +603,7 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
         ri = tr['_orig_row_idx']
         corr = int(round(float(cum_row_y[ri])))
         if corr:
-            tile_results[i]['pixel_y'] = max(0, tr['pixel_y'] + corr)
+            tile_results[i]['pixel_y'] = tr['pixel_y'] + corr
     if verbose:
         print('  Pass C: row X residual')
     row_shift_x = {}
@@ -604,8 +615,9 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
             if ti is None or tj is None: continue
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
-            sa = _prep(Ii[row_pitch:row_pitch+row_overlap, :])
-            sb = _prep(Ij[:row_overlap, :])
+            rp = tile_results[tj]['_y0'] - tile_results[ti]['_y0']
+            sa = _prep(Ii[rp:, :])
+            sb = _prep(Ij[:tile_h - rp, :])
             mr = min(sa.shape[0], sb.shape[0])
             mc = min(sa.shape[1], sb.shape[1])
             if mr<20 or sa[:mr,:mc].max()<0.5 or sb[:mr,:mc].max()<0.5: continue
@@ -631,7 +643,12 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
         ri = tr['_orig_row_idx']
         corr = int(round(float(cum_row_x[ri])))
         if corr:
-            tile_results[i]['pixel_x'] = max(0, tr['pixel_x'] + corr)
+            tile_results[i]['pixel_x'] = tr['pixel_x'] + corr
+    min_y = min(tr['pixel_y'] for tr in tile_results)
+    min_x = min(tr['pixel_x'] for tr in tile_results)
+    for tr in tile_results:
+        tr['pixel_y'] -= min_y
+        tr['pixel_x'] -= min_x
     n_corrected = sum(
         1 for tr in tile_results
         if tr.get('_orig_row_idx',0)>0 or tr.get('_orig_col_idx',0)>0
