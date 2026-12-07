@@ -532,6 +532,7 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
             cp = tile_results[tj]['_x0'] - tile_results[ti]['_x0']
+            if Ii.shape[1] - cp < 4: continue
             sa = _prep(Ii[:, cp:])
             sb = _prep(Ij[:, :tile_w - cp])
             mr = min(sa.shape[0], sb.shape[0])
@@ -576,6 +577,7 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
             rp = tile_results[tj]['_y0'] - tile_results[ti]['_y0']
+            if Ii.shape[0] - rp < 4: continue
             sa = _prep(Ii[rp:, :])
             sb = _prep(Ij[:tile_h - rp, :])
             mr = min(sa.shape[0], sb.shape[0])
@@ -616,6 +618,7 @@ def _register_tile_columns(tile_results, max_shift_px=120, verbose=True,):
             Ii = np.asarray(tile_results[ti]['pixel_maps']['intensity'], dtype=float)
             Ij = np.asarray(tile_results[tj]['pixel_maps']['intensity'], dtype=float)
             rp = tile_results[tj]['_y0'] - tile_results[ti]['_y0']
+            if Ii.shape[0] - rp < 4: continue
             sa = _prep(Ii[rp:, :])
             sb = _prep(Ij[:tile_h - rp, :])
             mr = min(sa.shape[0], sb.shape[0])

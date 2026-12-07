@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-07
+
+### Fixed
+- Stitching stopped with a zero-size array error in 0.15.3 when neighbouring tiles did not overlap, at tile sizes such as 64 or 1024 px, or when the tile grid had a gap. Pairs that overlap by less than 4 px are now left out of the registration.
+
 ## [0.15.3] - 2026-12-07
 
 ### Fixed

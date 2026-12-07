@@ -79,6 +79,24 @@ def _tiles_with_upward_drift(pitch=230):
         yield scene[y:y + TILE, x:x + TILE], r * pitch, c * pitch
 
 
+def _place(size, xs, ys):
+    scene = _scene(max(xs + ys) + size, seed=7)
+    tiles = [{
+        'pixel_maps': {'intensity': scene[y:y + size, x:x + size]},
+        'pixel_y': y, 'pixel_x': x, 'tile_h': size, 'tile_w': size,
+    } for y in ys for x in xs]
+    out = _register_tile_columns(tiles, verbose=False)
+    return np.array([(t['pixel_y'], t['pixel_x']) for t in out]) - [(y, x) for y in ys for x in xs]
+
+
+def test_tiles_that_do_not_overlap_stay_at_their_metadata_positions():
+    assert np.abs(_place(64, [0, 64], [0, 64])).max() == 0
+
+
+def test_gaps_in_the_tile_grid_are_skipped():
+    assert np.abs(_place(TILE, [0, 230, 690, 920], [0, 230, 690])).max() <= 1
+
+
 def test_missing_tile_does_not_shift_later_tiles(tmp_path, monkeypatch):
     pitch, n_bins = 230, 8
     scene = _scene(pitch * 3 + TILE + 80, seed=5)
