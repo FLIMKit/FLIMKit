@@ -25,3 +25,6 @@ jobs:
         run: |
           cd flimkit_tests
           pytest -m "not requires_data" --tb=short
+
+      - name: Check the installation
+        run: python validate_installation.py
