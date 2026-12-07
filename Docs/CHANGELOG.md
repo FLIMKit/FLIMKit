@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-07
+
+### Fixed
+- Tile registration cut the overlap strips at the tile pitch rounded to 10 px, so a 461 px pitch was treated as 460 and the difference was added at every row step. Strips are now cut at each pair's spacing in the metadata.
+- Registration pinned tiles at 0 when columns drifted upward, which put the top row out of place. All tiles are now shifted together once registration is done.
+- The x offset measured between columns was discarded. It is now applied.
+- A missing or unreadable PTU moved every later tile onto its neighbour's registered position. Each tile now keeps its own.
+
+On a 124-tile Stellaris core the median seam error went from 3.1 to 1.2 px within rows and from 1.9 to 1.7 px between rows. The largest between-row error went from 9.0 to 11.8 px. `fitter_version` stays at 29.
+
 ## [0.15.2] - 2026-12-04
 
 ### Added
