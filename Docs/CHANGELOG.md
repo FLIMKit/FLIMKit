@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Per-tile fits handle each decoded tile once instead of copying and summing it several times. A 124-tile core with an intensity threshold takes 37 s instead of 73 s on an M4 Mac, and the maps are bit-identical.
+
 ## [0.15.4] - 2026-12-07
 
 ### Fixed
