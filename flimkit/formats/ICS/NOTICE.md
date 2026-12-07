@@ -1,14 +1,14 @@
 # Image Cytometry Standard (`.ics`) support, provenance
 
-This reader opens ICS v2 single-file `.ics` files holding a per-pixel TCSPC histogram cube, such as those written by LIFTOFF (KCL's Leica LIF converter). ICS v1 `.ics` + `.ids` pairs are read with the same code. Nothing here has been validated against a real LIFTOFF file.
+This reader opens ICS v2 single-file `.ics` files holding a per-pixel TCSPC histogram cube. ICS v1 `.ics` + `.ids` pairs are read with the same code. A real file loads and fits, but the lifetimes haven't been compared with another format of the same field.
 
 ## Specification sources
 
 - Dean P, Mascio L, Ow D, Sudar D, Mullikin J. Proposed standard for image cytometry data files. Cytometry 11:561-569 (1990).
 - SVI libics documentation of the ICS v2 header keywords.
-- Format facts supplied by the FLIMKit maintainer for the LIFTOFF variant (layout order `bits y x t`, `parameter scale` carrying the time step in seconds).
+- Format facts supplied by the FLIMKit maintainer (layout order `bits y x t`, `parameter scale` carrying the time step in seconds).
 
-No LIFTOFF code (GPL-3) was read, copied, paraphrased or ported. The reader was written from the sources above only.
+The reader was written from the sources above only.
 
 ## Behaviour
 

@@ -30,7 +30,7 @@ On a 124-tile Stellaris core the median seam error went from 3.1 to 1.2 px withi
 ## [0.15.1] - 2026-11-30
 
 ### Added
-- An ICS reader, so FLIM data converted from .lif with LIFTOFF can be opened directly. It reads ICS v2 single files and v1 .ics + .ids pairs, gzip or uncompressed. The laser repetition rate is read from the LeicaMetadata lines in the header, or from the .ics.json sidecar. A 1024 x 1024 LIFTOFF export with 512 bins loads in 0.9 s. The lifetimes haven't yet been compared against a PTU export of the same field.
+- An ICS (Image Cytometry Standard) reader for files holding a decay per pixel. It reads ICS v2 single files and v1 .ics + .ids pairs, gzip or uncompressed. The laser repetition rate is read from the header, or from the .ics.json sidecar. A 1024 x 1024 file with 512 bins loads in 0.9 s. The lifetimes haven't yet been compared against a PTU export of the same field.
 
 ### Fixed
 - Stitch then fit with the tail model, the tile-fit consensus, the pooled series fit, Fit ROI Decay and the phasor-cursor fit ignored the fit window, the exclusion bands and the IRF shift bound from Expert Settings and the CLI. They now use them, as the single-FOV, batch, timelapse and z-stack fits already did. Fits with the defaults are unchanged. `fitter_version` goes to 28.
