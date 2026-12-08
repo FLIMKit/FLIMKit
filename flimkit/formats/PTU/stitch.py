@@ -1093,12 +1093,7 @@ def fit_flim_tiles(
             n_bins = ptu.n_bins
             tcspc = ptu.tcspc_res
             if intensity_thr is not None:
-                stack_p1 = ptu.raw_pixel_stack(channel=ptu.photon_channel)
-                px_int = stack_p1.sum(axis=-1)
-                mask_p1 = px_int >= intensity_thr
-                stack_p1[~mask_p1] = 0
-                decay = stack_p1.sum(axis=(0, 1))
-                del stack_p1, px_int, mask_p1
+                decay = ptu.decay_above(intensity_thr, channel=ptu.photon_channel)
             if pooled_decay is None:
                 pooled_decay = decay.copy()
                 n_bins_ref = n_bins
@@ -1178,14 +1173,10 @@ def fit_flim_tiles(
             ptu = PTUFile(str(ptu_path), verbose=False)
             ptu.summed_decay()
             stack = ptu.raw_pixel_stack(
-                channel=ptu.photon_channel, binning=binning)
-            if rotate_tiles:
-                stack = np.ascontiguousarray(np.rot90(stack, k=-1, axes=(0, 1)))
+                channel=ptu.photon_channel, binning=binning,
+                min_photons=1 if intensity_thr is None else intensity_thr,
+                quarter_turns=-1 if rotate_tiles else 0)
             tile_h, tile_w = stack.shape[:2]
-            if intensity_thr is not None:
-                px_int = stack.sum(axis=-1)
-                stack[px_int < intensity_thr] = 0
-                del px_int
             _tvb_tile = (tvb_from_decay(_tvb_bg_raw, n_bins,
                                         src_tcspc_res=_tvb_bg_res, dst_tcspc_res=tcspc)
                          if _fit_tvb else None)
