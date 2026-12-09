@@ -1,4 +1,4 @@
-__version__ = '0.15.4'
+__version__ = '0.16.0'
 fitter_version = '29'
 app_name = 'FLIMKitDEV' if '+dev' in __version__ else 'FLIMKit'
 
@@ -58,5 +58,6 @@ Need to add Phasor once added to the codebase, and update version to 1.0. And ad
 0.15.2 -> free-tau per-pixel fits in numba, numba.cuda and torch step along the exact slope of the Poisson deviance, which they missed where the model is below one count or the data are at or below zero, so they stopped above the minimum at low counts. fitter_version goes to 29. Fits with two or more distribution components can go to a fit backend through batch_dist_fit, and plugins can register settings.
 0.15.3 -> tile registration uses the exact tile spacing, no longer pins the top row at 0, applies the column x offset, and keeps every tile in place when a PTU is missing. The fitters are unchanged, so fitter_version stays at 29.
 0.15.4 -> stitching no longer stops when neighbouring tiles do not overlap or the tile grid has a gap, which 0.15.3 broke. fitter_version stays at 29.
+0.16.0 -> Segment Cells adds every cell in the image as an ROI, from Cellpose-SAM, an intensity threshold or a segmenter plugin, and plugins can register segmenters with @segmenter. Per-tile fits copy each decoded tile once. The fitters are unchanged, so fitter_version stays at 29.
 1.0.0 -> release version with all core features implemented and tested
 1.5.0 (or 2.0) -> validation of fitting results with known fluorophores.'''

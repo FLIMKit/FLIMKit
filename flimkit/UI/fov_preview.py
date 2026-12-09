@@ -487,6 +487,9 @@ class FOVPreviewPanel:
                 self._status.set('No stitched image found')
                 return
             intensity = tifffile.imread(str(intensity_files[0]))
+            self._intensity_map = intensity
+            self._pixel_maps = None
+            self._ptu_path = None
             self._ax_img.clear()
             self._draw_intensity(self._ax_img, intensity)
             self._ax_img.set_title('Stitched ROI', fontsize=9, fontweight='bold', color='white')
@@ -514,6 +517,7 @@ class FOVPreviewPanel:
                         print(f'  ✓ Loaded display-scaled lifetime: 0-5 ns')
                     except Exception as e:
                         print(f'  - Could not load display-scaled lifetime: {e}')
+            self._lifetime_map = lifetime_data
             if lifetime_data is not None:
                 self._ax_flim.clear()
                 if lifetime_min is None or lifetime_max is None or lifetime_max <= lifetime_min:
@@ -1149,6 +1153,13 @@ class FOVPreviewPanel:
                 pass
             self._temp_line = None
         self._is_drawing = False
+    def _add_cell_outlines(self, outlines):
+        for coords in outlines:
+            self._roi_manager.add_region(f'cell-{len(self._roi_manager.regions) + 1}', 'polygon', coords)
+        self._redraw_region_overlays()
+        self._save_regions_update()
+        print(f'[Cell] Added {len(outlines)} cell region(s)')
+        return len(outlines)
     def _finalize_drawing(self, tool_type: str):
         if len(self._draw_coords) < 2:
             print(f'[Drawing] Cancelled {tool_type} (insufficient points)')

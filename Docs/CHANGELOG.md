@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
+### Added
+- Segment Cells in the ROI Analysis tab. One click adds every cell in the image as its own polygon region, so each can be fitted and exported like any other ROI. Cellpose-SAM finds the cells by default, run at full resolution rather than the 224×224 the pre-fit cell mask uses. A Cell diameter box passes the cell size to Cellpose: on Ado_1 it found 320 spots with the box blank and 6 cells at 150 px.
+- An Intensity threshold segmenter for Segment Cells, for images where Cellpose-SAM misses the cells. It takes each connected region above an Otsu threshold, so touching cells are one region.
+- Cell segmenter plugins (`@segmenter`). A plugin that returns a label image, InstanSeg or Mesmer for example, shows up next to Cellpose-SAM in the Segment Cells list.
+
+### Changed
+- Per-tile fits handle each decoded tile once instead of copying and summing it several times. A 124-tile core with an intensity threshold takes 37 s instead of 73 s on an M4 Mac, and the maps are bit-identical.
+
+### Fixed
+- Opening a stitched ROI kept the previous FOV's intensity image, lifetime map and file path. Regions drawn on the stitched image took their statistics from the old lifetime map and were saved into the old FOV's session file, and Fit ROI Decay fitted them against the old PTU. The stitched image's own intensity and lifetime maps are used now, and its regions are no longer saved into another FOV's session.
+
 ## [0.15.4] - 2026-12-07
 
 ### Fixed

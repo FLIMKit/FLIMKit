@@ -1,6 +1,6 @@
 # FLIMKit Documentation
 
-> **v0.15.4** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
+> **v0.16.0** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
 
 > **Warning:** Active development. Cross-validate results with other software before drawing conclusions.
 
@@ -128,7 +128,7 @@ Not decoded yet: T2-mode PTUs (`ptufile` reads the records, but FLIMKit does not
 | `shapely` | Repairs self-intersecting ROI rings on GeoJSON export |
 | `lz4` | LZ4-compressed Becker & Hickl `.sdt` blocks |
 | `ipywidgets` | Jupyter notebook interactive support, optional |
-| `cellpose` (≥ 3.0) | Deep-learning cell segmentation (Cellpose-SAM) for cell masking, optional |
+| `cellpose` (≥ 3.0) | Deep-learning cell segmentation (Cellpose-SAM) for cell masking and Segment Cells, optional |
 | `opencv-python-headless` | Image I/O, resizing, and general image processing |
 | `openpyxl` | Excel XLSX parsing for FLIM microscope software IRF extraction |
 | `pandas` | Excel/XLSX IRF file parsing |
@@ -557,6 +557,7 @@ Open the ROI Analysis tab, pick a drawing mode and drag on either image.
 | Rectangle / Ellipse | Drag a box. |
 | Polygon | Click the vertices, then right-click to close the shape (three points minimum). |
 | Freehand | Draw the outline. |
+| Segment Cells | Adds every cell in the image as its own polygon region. The segmenter in the list next to it (Cellpose-SAM, or Intensity threshold, which blurs the intensity image, applies an Otsu threshold and takes each connected bright region as one object, so touching cells come out as one region) runs on the intensity image in the background, with a progress window, and the regions are added when it finishes. If you open another image before then, nothing is added. Set Cell diameter (px) to the rough width of a cell when Cellpose-SAM picks out the spots inside cells: blank works for cells up to about 100 px across, and on 1024×1024 images of fibroblasts with punctate mitochondrial signal 150 found the cells where blank found hundreds of spots. Segmenters that don't take a diameter ignore it. |
 | Clear All | Removes every region. |
 | Delete Selected / Rename... | Act on the region selected in the list. |
 | Import from GeoJSON | Loads regions drawn elsewhere, QuPath for example. Only the outer boundary of each shape is kept, so holes are lost. |
@@ -768,7 +769,7 @@ Go to **Fit settings** and fill in:
 
 **Masking and thresholding:**
 
-- Cell mask uses the Cellpose-SAM deep-learning segmentation model to isolate cell regions from background. It runs on GPU when available and falls back to CPU otherwise. The intensity image is percentile-normalised and resized to 224×224 before segmentation, then the label map is scaled back to the original resolution.
+- Cell mask uses the Cellpose-SAM deep-learning segmentation model to isolate cell regions from background. It runs on GPU when available and falls back to CPU otherwise. The intensity image is percentile-normalised and resized to 224×224 before segmentation, then the label map is scaled back to the original resolution. Segment Cells in the ROI Analysis tab runs the same model at full resolution, with an optional cell diameter, because at 224×224 the small cells merge.
 - Intensity threshold cuts out low-signal pixels from per-pixel fitting. Speeds things up and cleans up the map, but don't set it too high or you'll lose dim-but-real regions.
 
 Expert fit settings (optimiser type, cost function, DE parameters) are under the **Expert fit settings** tab and are shared between single FOV and tile stitching pipelines.
@@ -810,7 +811,7 @@ Same settings as tile stitching, but no ROI analysis afterwards. Point it at a f
 
 #### ROI analysis
 
-Available for single FOVs and single stitched ROIs. Place ROIs on the displayed FLIM image (rectangle, ellipse, polygon, or freehand) and get mean lifetime statistics per region.
+Available for single FOVs and single stitched ROIs. Place ROIs on the displayed FLIM image (rectangle, ellipse, polygon, freehand, or every cell found by a segmenter) and get mean lifetime statistics per region.
 
 ROIs are saved as part of the session. You can export them as GeoJSON for QuPath, the geometry and statistics travel with them. You can also import GeoJSON ROIs back in (from QuPath or anything else that writes GeoJSON), which makes it easy to define ROIs in one tool and analyse lifetimes in another. CSV export is available for spreadsheet-friendly output.
 
@@ -1751,7 +1752,7 @@ Primary per-pixel output: `tau_mean_amp` = Σ(fracᵢ × τᵢ) - amplitude-weig
 The region model itself lives in `flimkit/utils/roi.py` so that headless and web use can reach it without Tkinter. `roi_tools` re-exports `RoiManager` and the patch helpers, so existing imports keep working.
 
 - **`RoiAnalysisPanel`** - tab panel for region drawing, statistics display, and per-ROI fitting.
-  - Drawing modes: Select, Rectangle, Ellipse, Polygon, Freehand
+  - Drawing modes: Select, Rectangle, Ellipse, Polygon, Freehand, plus Segment Cells (runs the chosen segmenter and traces every label with `cell_outlines` in `flimkit/image/tools.py`, one polygon per cell)
   - Per-region stats: τ_mean, τ_median, τ_stdev, photon count (all from the loaded lifetime/intensity maps)
   - **`_fit_roi_decay()`** - shows the Fit Options dialog, builds a union mask for all selected regions, extracts the summed decay, and runs `fit_summed` in a background thread. On completion writes τ stats back to each merged region and updates the session file.
   - **`_show_roi_fit_result(result)`** / **`_view_last_fit_result()`** - open (or reopen from cache) the dark-themed fit result popup with decay plot, residuals, and summary table.
@@ -1770,7 +1771,8 @@ The region model itself lives in `flimkit/utils/roi.py` so that headless and web
 
 #### `tools.py`
 - **`make_intensity_image(ptu_path, rotate_90_cw, save_image)`** - 2-D intensity image from PTU
-- **`make_cell_mask(intensity_image, flow_threshold, cellprob_threshold, resize_to, gpu, ...)`** - binary cell mask via Cellpose-SAM segmentation (GPU when available, CPU fallback)
+- **`make_cell_mask(intensity_image, flow_threshold, cellprob_threshold, resize_to, gpu, return_labels, diameter, ...)`** - binary cell mask via Cellpose-SAM segmentation (GPU when available, CPU fallback). `return_labels=True` returns the label image instead, one value per cell, and `diameter` is passed to Cellpose.
+- **`cell_outlines(labels)`** - outer contour of each label as a list of `[x, y]` points, the form the ROI manager stores polygons in
 - **`apply_intensity_threshold(intensity_image, threshold)`** - boolean mask for photon-count gating
 - **`pick_intensity_threshold(intensity_image)`** - interactive slider for visual threshold selection
 
@@ -2009,7 +2011,7 @@ Machine IRFs are stored in `~/.flimkit/machine_irf/` (created automatically). Th
 
 ## Plugins
 
-A plugin adds something to FLIMKit without changing FLIMKit itself: a Tools menu entry, a button in the ROI panel, a file format, a phasor filter, a fit backend, or a service that starts with the app. FLIMKit's own tools are registered the same way, so turning plugins off entirely also empties the Tools menu.
+A plugin adds something to FLIMKit without changing FLIMKit itself: a Tools menu entry, a button in the ROI panel, a file format, a phasor filter, a cell segmenter, a fit backend, or a service that starts with the app. FLIMKit's own tools are registered the same way, so turning plugins off entirely also empties the Tools menu.
 
 These add-ons are maintained alongside FLIMKit, each with its own page:
 
@@ -2590,6 +2592,20 @@ def mine(real, imag, sigma=1.0):
 
 The filter is then usable anywhere `gaussian`, `median` and `wavelet` are: the Phasor Analysis filter list, saved phasor sessions, the bridge, and `flimkit.phasor.filters.phasor_filter_methods()`. Only the keyword arguments your function declares are passed to it, out of `mean`, `sigma`, `size`, `wavelet`, `level` and `threshold_mode`. If it declares `sigma` or `size`, the Phasor Analysis panel shows that box when your filter is selected. The three built-in methods cannot be overridden.
 
+### Cell segmenters
+
+```python
+from flimkit.plugins import segmenter
+
+
+@segmenter(id='threshold', label='Threshold')
+def threshold(intensity):
+    from scipy import ndimage
+    return ndimage.label(intensity > intensity.mean())[0]
+```
+
+`intensity` is the 2-D intensity image as float32. Add a `diameter=None` argument to receive the Cell diameter box, in pixels, when the user fills it in. Return an integer label image of the same shape, with 0 for background and one value per cell. The segmenter then appears in the list next to Segment Cells in the ROI Analysis tab, and each label becomes a region. Cellpose-SAM is registered the same way, in `flimkit/plugins/builtin/core_tools.py`. This is the place for InstanSeg, Mesmer, StarDist or anything else that gives a label image.
+
 ### Fit backends
 
 A plugin can take over the per-pixel fits with its own compiled code, for example a C or CUDA library loaded with `ctypes`. FLIMKit's MLX, CUDA, MPS and ROCm backends are the same kind of object, so a plugin backend gets exactly the arguments they do:
@@ -2920,7 +2936,7 @@ The update itself:
 **Tile stitching** - phase-correlation registration algorithm:
 > Preibisch, S., Saalfeld, S. and Tomancak, P. (2009). Globally optimal stitching of tiled 3D microscopic image acquisitions. *Bioinformatics* 25(11), 1463-1465. https://doi.org/10.1093/bioinformatics/btp184
 
-**Cellpose-SAM** - cell segmentation model used for masking:
+**Cellpose-SAM** - cell segmentation model used for masking and Segment Cells:
 > Pachitariu, M. and Stringer, C. (2025). Cellpose-SAM: segment anything in microscopy images. *bioRxiv*. https://doi.org/10.1101/2025.04.28.651001
 
 ---

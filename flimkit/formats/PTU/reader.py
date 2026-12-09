@@ -177,15 +177,21 @@ class PTUFile:
         if ny == 0 or nx == 0:
             raise RuntimeError('PTU has no scan image (point-mode); use summed_decay')
         arr = np.asarray(p.decode_image(channel=pos, frame=-1, asxarray=False))
-        cube = _reduce_yxh(arr, p.dims)
-        return _fit_bins(cube, self.n_bins).astype(np.uint32)
+        return _reduce_yxh(arr, p.dims)[..., :self.n_bins]
 
-    def raw_pixel_stack(self, channel=None, binning=1):
+    def decay_above(self, min_photons, channel=None):
         cube = self._decode_cube(channel)
-        if binning > 1:
-            cube = _bin_cube(cube, binning)
-        self._total_photons = int(cube.sum())
-        return cube.astype(np.uint32, copy=False)
+        keep = cube.sum(axis=-1, dtype=np.uint64) >= min_photons
+        return _fit_bins(cube[keep].sum(axis=0), self.n_bins)
+
+    def raw_pixel_stack(self, channel=None, binning=1, min_photons=1, quarter_turns=0):
+        cube = np.rot90(_bin_cube(self._decode_cube(channel), binning), k=quarter_turns, axes=(0, 1))
+        photons = cube.sum(axis=-1, dtype=np.uint64)
+        self._total_photons = int(photons.sum())
+        keep = photons >= max(min_photons, 1)
+        stack = np.zeros(photons.shape + (self.n_bins,), dtype=np.uint32)
+        stack[keep, :cube.shape[-1]] = cube[keep]
+        return stack
 
     def pixel_stack(self, channel=None, binning=1):
         return self.raw_pixel_stack(channel=channel, binning=binning)

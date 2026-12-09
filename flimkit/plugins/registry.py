@@ -11,6 +11,7 @@ _panel_buttons = {}
 _startups = {}
 _fit_backends = {}
 _settings = {}
+_segmenters = {}
 _version = 0
 _current_source = None
 MODALITIES = ('time', 'frequency', 'intensity')
@@ -120,7 +121,7 @@ def count():
     with _lock:
         return (len(_tools) + len(_formats) + len(_sniffers)
                 + len(_phasor_filters) + len(_panel_buttons) + len(_startups)
-                + len(_fit_backends) + len(_settings))
+                + len(_fit_backends) + len(_settings) + len(_segmenters))
 
 
 def register_tool(id, label, callback, menu='Tools', order=100, source=None):
@@ -528,13 +529,58 @@ def set_setting(id, value):
                           f'{[p[0] for p in s.choices]!r}')
     from flimkit.utils.config_manager import cfg
     cfg.update_section(SETTINGS_SECTION, {id: value})
+class Segmenter:
+
+    def __init__(self, id, label, fn, source):
+        self.id = id
+        self.label = label
+        self.fn = fn
+        self.source = source
+
+    def __repr__(self):
+        return f'<Segmenter {self.id} source={self.source!r}>'
+
+
+def register_segmenter(id, label, fn, source=None):
+    if not id or not isinstance(id, str):
+        raise PluginError(f'segmenter id must be a non-empty string, got {id!r}')
+    if not callable(fn):
+        raise PluginError(f'segmenter {id!r} is not callable: {fn!r}')
+    id = id.lower()
+    with _lock:
+        existing = _segmenters.get(id)
+        if existing is not None:
+            raise PluginError(
+                f'segmenter id {id!r} already registered by {existing.source!r}, '
+                f'refused from {source or _source()!r}')
+        _segmenters[id] = Segmenter(id, label, fn, source or _source())
+        _bump()
+    return _segmenters[id]
+
+
+def segmenter(id, label):
+    def decorate(fn):
+        register_segmenter(id, label, fn)
+        return fn
+    return decorate
+
+
+def segmenters():
+    with _lock:
+        return sorted(_segmenters.values(), key=lambda g: g.id)
+
+
+def get_segmenter(id):
+    with _lock:
+        return _segmenters.get(str(id).lower())
 
 
 def sources():
     with _lock:
         every = (list(_tools.values()) + list(_formats.values()) + list(_sniffers)
                  + list(_phasor_filters.values()) + list(_fit_backends.values())
-                 + list(_settings.values()))
+                 + list(_settings.values())
+                 + list(_segmenters.values()))
     return sorted({t.source for t in every})
 
 
@@ -565,6 +611,9 @@ def _rollback(source):
         dropped += [k for k, x in _settings.items() if x.source == source]
         for k in [k for k, x in _settings.items() if x.source == source]:
             del _settings[k]
+        dropped += [k for k, g in _segmenters.items() if g.source == source]
+        for k in [k for k, g in _segmenters.items() if g.source == source]:
+            del _segmenters[k]
         _bump()
     return dropped
 
@@ -579,4 +628,5 @@ def clear():
         _startups.clear()
         _fit_backends.clear()
         _settings.clear()
+        _segmenters.clear()
         _bump()
