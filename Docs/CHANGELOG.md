@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
 ### Added
 - Segment Cells in the ROI Analysis tab. One click adds every cell in the image as its own polygon region, so each can be fitted and exported like any other ROI. Cellpose-SAM finds the cells by default, run at full resolution rather than the 224×224 the pre-fit cell mask uses. A Cell diameter box passes the cell size to Cellpose: on Ado_1 it found 320 spots with the box blank and 6 cells at 150 px.
 - An Intensity threshold segmenter for Segment Cells, for images where Cellpose-SAM misses the cells. It takes each connected region above an Otsu threshold, so touching cells are one region.
