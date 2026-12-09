@@ -8,7 +8,6 @@ from flimkit.image.tools import make_cell_mask
 
 
 def _blank_intensity(h=64, w=64):
-    # two bright square blobs on a black background
     img = np.zeros((h, w), dtype=np.float32)
     img[10:24, 10:24] = 120.0
     img[40:54, 40:54] = 120.0
@@ -29,9 +28,7 @@ class TestMakeCellMask:
         labels[10:24, 10:24] = 1
         labels[40:54, 40:54] = 2
         mock_cls.return_value = _mock_model(labels)
-
         mask = make_cell_mask(img, gpu=False)
-
         assert mask.dtype == bool
         assert mask.shape == img.shape
 
@@ -42,9 +39,7 @@ class TestMakeCellMask:
         labels[10:24, 10:24] = 1
         labels[40:54, 40:54] = 2
         mock_cls.return_value = _mock_model(labels)
-
         mask = make_cell_mask(img, gpu=False)
-
         assert mask[16, 16]
         assert mask[47, 47]
         assert not mask[0, 0]
@@ -54,20 +49,15 @@ class TestMakeCellMask:
         img = _blank_intensity()
         labels = np.zeros(img.shape, dtype=np.int32)
         mock_cls.return_value = _mock_model(labels)
-
         mask = make_cell_mask(img, gpu=False)
-
         assert not mask.any()
 
     @patch('cellpose.models.CellposeModel')
     def test_resize_scales_mask_back(self, mock_cls):
-        # input 128x128, model runs at 224x224, output must be 128x128
         img = np.ones((128, 128), dtype=np.float32) * 50.0
         labels_224 = np.ones((224, 224), dtype=np.int32)
         mock_cls.return_value = _mock_model(labels_224)
-
         mask = make_cell_mask(img, resize_to=224, gpu=False)
-
         assert mask.shape == (128, 128)
 
     @patch('cellpose.models.CellposeModel')
@@ -77,9 +67,7 @@ class TestMakeCellMask:
         labels = np.zeros((64, 64), dtype=np.int32)
         labels[20:44, 20:44] = 1
         mock_cls.return_value = _mock_model(labels)
-
         mask = make_cell_mask(img, resize_to=None, gpu=False)
-
         assert mask.dtype == bool
         assert mask[30, 30]
 
@@ -88,11 +76,19 @@ class TestMakeCellMask:
         img = _blank_intensity()
         labels = np.ones(img.shape, dtype=np.int32)
         mock_cls.return_value = _mock_model(labels)
-
-        out = tmp_path / "sample.tif"
+        out = tmp_path / 'sample.tif'
         make_cell_mask(img, save_mask=True, path=str(out), gpu=False)
+        assert (tmp_path / 'sample_cell_mask.png').exists()
 
-        assert (tmp_path / "sample_cell_mask.png").exists()
+    @patch('cellpose.models.CellposeModel')
+    def test_save_mask_with_labels_writes_png(self, mock_cls, tmp_path):
+        img = _blank_intensity()
+        labels = np.zeros(img.shape, dtype=np.int32)
+        labels[10:24, 10:24] = 3
+        mock_cls.return_value = _mock_model(labels)
+        out = make_cell_mask(img, save_mask=True, path=str(tmp_path / 'sample.tif'), gpu=False, resize_to=None, return_labels=True)
+        assert out.max() == 3
+        assert (tmp_path / 'sample_cell_mask.png').exists()
 
 class TestCellOutlines:
     def test_one_outline_per_cell_in_image_coordinates(self):

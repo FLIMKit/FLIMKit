@@ -386,8 +386,14 @@ class RoiAnalysisPanel:
             return
         intensity = np.asarray(image, dtype=np.float32)
         def task(progress_callback=None, cancel_event=None):
-            return _segment_outlines(seg, intensity, diameter)
+            outlines = _segment_outlines(seg, intensity, diameter)
+            if cancel_event is not None and cancel_event.is_set():
+                return None
+            return outlines
         def on_done(outlines):
+            if outlines is None:
+                self._status.set('Segmentation cancelled, no regions were added')
+                return
             if self.fov_preview._intensity_map is not image:
                 self._status.set('The image changed while segmenting, so no regions were added')
                 return
@@ -718,6 +724,11 @@ class RoiAnalysisPanel:
         from tkinter import messagebox
         from pathlib import Path
         if not self.fov_preview:
+            return
+        if getattr(self.fov_preview, '_stitched_view', False):
+            messagebox.showwarning('Fit ROI Decay',
+                                   'Fit ROI Decay needs the PTU the region was drawn on, '
+                                   'so it is not available on a stitched image.')
             return
         try:
             selected = self._tree.selection()
