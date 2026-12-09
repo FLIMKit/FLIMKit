@@ -181,12 +181,12 @@ class PTUFile:
 
     def decay_above(self, min_photons, channel=None):
         cube = self._decode_cube(channel)
-        keep = cube.sum(axis=-1, dtype=np.uint32) >= min_photons
+        keep = cube.sum(axis=-1, dtype=np.uint64) >= min_photons
         return _fit_bins(cube[keep].sum(axis=0), self.n_bins)
 
     def raw_pixel_stack(self, channel=None, binning=1, min_photons=1, quarter_turns=0):
         cube = np.rot90(_bin_cube(self._decode_cube(channel), binning), k=quarter_turns, axes=(0, 1))
-        photons = cube.sum(axis=-1, dtype=np.uint32)
+        photons = cube.sum(axis=-1, dtype=np.uint64)
         self._total_photons = int(photons.sum())
         keep = photons >= max(min_photons, 1)
         stack = np.zeros(photons.shape + (self.n_bins,), dtype=np.uint32)

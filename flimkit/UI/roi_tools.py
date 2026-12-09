@@ -9,6 +9,19 @@ from flimkit.utils.roi import (
     get_polygon_patch,
 )
 
+def _segment_outlines(seg, intensity, diameter=None):
+    import inspect
+    from flimkit.image.tools import cell_outlines
+    kw = {'diameter': diameter} if diameter and 'diameter' in inspect.signature(seg.fn).parameters else {}
+    print(f'[Cell] Running {seg.label} on the intensity image {kw}...')
+    try:
+        labels = np.asarray(seg.fn(intensity, **kw))
+    except Exception as e:
+        raise RuntimeError(f'{seg.label} failed: {type(e).__name__}: {e}') from e
+    if labels.shape != intensity.shape[:2]:
+        raise ValueError(f'{seg.label} returned labels of shape {labels.shape}, expected {intensity.shape[:2]}')
+    return cell_outlines(labels.astype(np.int32))
+
 def _show_roi_fit_result_standalone(result: dict):
     _show_fit_result_window(result)
 
@@ -364,9 +377,31 @@ class RoiAnalysisPanel:
             return
         i = self._segmenter_box.current()
         seg = self._segmenters[i] if 0 <= i < len(self._segmenters) else None
-        n = self.fov_preview._add_all_cells(seg, diameter)
-        self._refresh_region_list()
-        self._status.set(f'Added {n} cell region(s)')
+        image = self.fov_preview._intensity_map
+        if image is None:
+            messagebox.showinfo('Segment Cells', 'Load an image first.')
+            return
+        if seg is None:
+            messagebox.showerror('Segment Cells', 'No cell segmenter is loaded. Install cellpose, or add a segmenter plugin.')
+            return
+        intensity = np.asarray(image, dtype=np.float32)
+        def task(progress_callback=None, cancel_event=None):
+            return _segment_outlines(seg, intensity, diameter)
+        def on_done(outlines):
+            if self.fov_preview._intensity_map is not image:
+                self._status.set('The image changed while segmenting, so no regions were added')
+                return
+            n = self.fov_preview._add_cell_outlines(outlines)
+            self._refresh_region_list()
+            self._status.set(f'Added {n} cell region(s)')
+        if callable(getattr(self, 'run_with_progress', None)):
+            self._status.set(f'Segmenting cells with {seg.label}...')
+            self.run_with_progress(task, f'Segmenting cells ({seg.label})', on_done=on_done)
+            return
+        try:
+            on_done(task())
+        except Exception as e:
+            messagebox.showerror('Segment Cells', str(e))
 
     def _clear_all_regions(self):
         if self.fov_preview:
