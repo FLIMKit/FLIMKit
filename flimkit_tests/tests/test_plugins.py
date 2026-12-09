@@ -861,3 +861,31 @@ def test_a_failing_tool_is_reported_not_raised(clean_registry, monkeypatch):
     b = _UIBuilder.__new__(_UIBuilder)
     b._run_plugin_tool(plugins.get_tool('boom'))
     assert 'ZeroDivisionError' in shown[0]
+
+
+def test_plugin_segmenter_registers_beside_cellpose(clean_registry, tmp_path):
+    plugins.ensure_loaded()
+    path = write_plugin(tmp_path, 'seg', (
+        'import numpy as np\n'
+        'from flimkit.plugins import segmenter\n'
+        "@segmenter(id='mesmer', label='Mesmer')\n"
+        'def mesmer(intensity):\n'
+        '    return (intensity > 0).astype(np.int32)\n'
+    ))
+    assert plugins.load_path(str(path)).ok == True
+    assert [g.id for g in plugins.segmenters()] == ['cellpose', 'intensity', 'mesmer']
+    assert plugins.get_segmenter('MESMER').source == plugins.get_segmenter('mesmer').source
+    registry._rollback(plugins.get_segmenter('mesmer').source)
+    assert plugins.get_segmenter('mesmer') is None
+
+
+def test_intensity_segmenter_labels_separate_blobs(clean_registry):
+    import numpy as np
+    plugins.ensure_loaded()
+    img = np.zeros((64, 64), np.float32)
+    img[10:24, 10:24] = 100
+    img[40:54, 40:54] = 100
+    labels = plugins.get_segmenter('intensity').fn(img)
+    assert labels.shape == img.shape
+    assert labels[17, 17] > 0 and labels[47, 47] > 0 and labels[17, 17] != labels[47, 47]
+    assert labels[0, 0] == 0

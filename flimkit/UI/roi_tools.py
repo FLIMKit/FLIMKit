@@ -245,6 +245,20 @@ class RoiAnalysisPanel:
         self._btn_freehand.grid(row=1, column=1, sticky='ew', padx=2, pady=2)
         ttk.Button(toolbar, text='Clear All', width=12,
                    command=self._clear_all_regions).grid(row=1, column=2, sticky='ew', padx=2, pady=2)
+        ttk.Button(toolbar, text='⬡ Segment Cells', width=12,
+                   command=self._segment_cells).grid(row=2, column=0, sticky='ew', padx=2, pady=2)
+        try:
+            from flimkit import plugins
+            plugins.ensure_loaded()
+            seg_labels = [g.label for g in plugins.segmenters()]
+        except Exception:
+            seg_labels = []
+        self._segmenter_label = tk.StringVar(value=seg_labels[0] if seg_labels else '')
+        ttk.Combobox(toolbar, textvariable=self._segmenter_label, values=seg_labels,
+                     state='readonly', width=16).grid(row=2, column=1, columnspan=2, sticky='ew', padx=2, pady=2)
+        ttk.Label(toolbar, text='Cell diameter (px):').grid(row=3, column=0, columnspan=2, sticky='e', padx=2, pady=2)
+        self._cell_diameter = tk.StringVar()
+        ttk.Entry(toolbar, textvariable=self._cell_diameter, width=8).grid(row=3, column=2, sticky='ew', padx=2, pady=2)
         list_frame = ttk.LabelFrame(self.frame, text='Regions', padding=4)
         list_frame.grid(row=1, column=0, sticky='nsew', pady=(0, 4))
         list_frame.columnconfigure(0, weight=1)
@@ -335,6 +349,20 @@ class RoiAnalysisPanel:
             self.fov_preview._drawing_mode.set(mode)
         self._status.set(f'Mode: {mode.upper()} - Draw on FLIM image')
         print(f'[ROI] Drawing mode: {mode}')
+
+    def _segment_cells(self):
+        if self.fov_preview is None:
+            return
+        from tkinter import messagebox
+        text = self._cell_diameter.get().strip()
+        try:
+            diameter = float(text) if text else None
+        except ValueError:
+            messagebox.showerror('Segment Cells', f'Cell diameter must be a number of pixels, or blank for the model default, not {text!r}.')
+            return
+        n = self.fov_preview._add_all_cells(self._segmenter_label.get(), diameter)
+        self._refresh_region_list()
+        self._status.set(f'Added {n} cell region(s)')
 
     def _clear_all_regions(self):
         if self.fov_preview:
