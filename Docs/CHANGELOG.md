@@ -13,7 +13,7 @@
 - Per-tile fits handle each decoded tile once instead of copying and summing it several times. A 124-tile core with an intensity threshold takes 37 s instead of 73 s on an M4 Mac, and the maps are bit-identical.
 
 ### Fixed
-- Opening a stitched ROI didn't replace the intensity image held for the intensity display controls, so they kept acting on the previous FOV.
+- Opening a stitched ROI kept the previous FOV's intensity image, lifetime map and file path. Regions drawn on the stitched image took their statistics from the old lifetime map and were saved into the old FOV's session file, and Fit ROI Decay fitted them against the old PTU. The stitched image's own intensity and lifetime maps are used now, and its regions are no longer saved into another FOV's session.
 
 ## [0.15.4] - 2026-12-07
 

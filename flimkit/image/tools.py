@@ -69,11 +69,11 @@ def cell_outlines(labels):
     for i, sl in enumerate(ndimage.find_objects(labels), start=1):
         if sl is None:
             continue
-        contours, _ = cv2.findContours((labels[sl] == i).astype(np.uint8),
-                                       cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        pts = max(contours, key=cv2.contourArea).reshape(-1, 2) + [sl[1].start, sl[0].start]
+        cell = np.kron((labels[sl] == i).astype(np.uint8), np.ones((2, 2), np.uint8))
+        contours, _ = cv2.findContours(np.pad(cell, 1), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        pts = (max(contours, key=cv2.contourArea).reshape(-1, 2) - 1) / 2 - 0.25 + [sl[1].start, sl[0].start]
         if len(pts) >= 3:
-            out.append(pts.astype(float).tolist())
+            out.append(pts.tolist())
     return out
 
 def apply_intensity_threshold(intensity_image, threshold):

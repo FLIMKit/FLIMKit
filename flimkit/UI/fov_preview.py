@@ -488,6 +488,8 @@ class FOVPreviewPanel:
                 return
             intensity = tifffile.imread(str(intensity_files[0]))
             self._intensity_map = intensity
+            self._pixel_maps = None
+            self._ptu_path = None
             self._ax_img.clear()
             self._draw_intensity(self._ax_img, intensity)
             self._ax_img.set_title('Stitched ROI', fontsize=9, fontweight='bold', color='white')
@@ -515,6 +517,7 @@ class FOVPreviewPanel:
                         print(f'  ✓ Loaded display-scaled lifetime: 0-5 ns')
                     except Exception as e:
                         print(f'  - Could not load display-scaled lifetime: {e}')
+            self._lifetime_map = lifetime_data
             if lifetime_data is not None:
                 self._ax_flim.clear()
                 if lifetime_min is None or lifetime_max is None or lifetime_max <= lifetime_min:
@@ -1150,15 +1153,13 @@ class FOVPreviewPanel:
                 pass
             self._temp_line = None
         self._is_drawing = False
-    def _add_all_cells(self, seg_label, diameter=None):
+    def _add_all_cells(self, seg, diameter=None):
         import inspect
         from tkinter import messagebox
         from flimkit.image.tools import cell_outlines
-        from flimkit.plugins import segmenters
         if self._intensity_map is None:
             messagebox.showinfo('Segment Cells', 'Load an image first.')
             return 0
-        seg = next((g for g in segmenters() if g.label == seg_label), None)
         if seg is None:
             messagebox.showerror('Segment Cells', 'No cell segmenter is loaded. Install cellpose, or add a segmenter plugin.')
             return 0

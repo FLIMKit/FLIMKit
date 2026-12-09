@@ -250,12 +250,14 @@ class RoiAnalysisPanel:
         try:
             from flimkit import plugins
             plugins.ensure_loaded()
-            seg_labels = [g.label for g in plugins.segmenters()]
+            self._segmenters = plugins.segmenters()
         except Exception:
-            seg_labels = []
+            self._segmenters = []
+        seg_labels = [g.label for g in self._segmenters]
         self._segmenter_label = tk.StringVar(value=seg_labels[0] if seg_labels else '')
-        ttk.Combobox(toolbar, textvariable=self._segmenter_label, values=seg_labels,
-                     state='readonly', width=16).grid(row=2, column=1, columnspan=2, sticky='ew', padx=2, pady=2)
+        self._segmenter_box = ttk.Combobox(toolbar, textvariable=self._segmenter_label, values=seg_labels,
+                                           state='readonly', width=16)
+        self._segmenter_box.grid(row=2, column=1, columnspan=2, sticky='ew', padx=2, pady=2)
         ttk.Label(toolbar, text='Cell diameter (px):').grid(row=3, column=0, columnspan=2, sticky='e', padx=2, pady=2)
         self._cell_diameter = tk.StringVar()
         ttk.Entry(toolbar, textvariable=self._cell_diameter, width=8).grid(row=3, column=2, sticky='ew', padx=2, pady=2)
@@ -360,7 +362,9 @@ class RoiAnalysisPanel:
         except ValueError:
             messagebox.showerror('Segment Cells', f'Cell diameter must be a number of pixels, or blank for the model default, not {text!r}.')
             return
-        n = self.fov_preview._add_all_cells(self._segmenter_label.get(), diameter)
+        i = self._segmenter_box.current()
+        seg = self._segmenters[i] if 0 <= i < len(self._segmenters) else None
+        n = self.fov_preview._add_all_cells(seg, diameter)
         self._refresh_region_list()
         self._status.set(f'Added {n} cell region(s)')
 
