@@ -1878,6 +1878,8 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
                         if isinstance(ptu_path, bytes):
                             ptu_path = ptu_path.decode('utf-8')
                     self._fov_preview._ptu_path = str(ptu_path) if ptu_path else None
+                    if ptu_path:
+                        self._fov_preview._stitched_view = False
                 if 'fov_lifetime_map' in fit_result:
                     lifetime = fit_result['fov_lifetime_map']
                     if isinstance(lifetime, np.ndarray):
