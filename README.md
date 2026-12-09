@@ -11,6 +11,7 @@ FLIMKit is a Python toolkit for FLIM data from FLIM microscope systems and commo
 
 - **Reconvolution fitting**: mono/bi/tri-exponential lifetime fitting with full IRF deconvolution, per-pixel and summed modes, multi-tile ROI stitching, batch processing, timelapse and z-stack analysis (a stack fitted as one FOV with a shared reference lifetime), a settable fit window with exclusion bands (drop reflection peaks mid-decay), and optional time-varying background correction (FLIMfit-style, from a measured fluorophore-free reference)
 - **Lifetime distribution fitting**: Gaussian and Lorentzian continuous α(τ) distributions (Lakowicz §4.11.2), per-ROI and per-pixel maps with GPU acceleration
+- **ROI analysis**: rectangle, ellipse, polygon and freehand regions, or one click to add every cell as its own region (Cellpose-SAM, an intensity threshold, or a segmenter plugin such as InstanSeg or Mesmer), with per-region lifetime statistics, per-ROI decay fits and GeoJSON exchange with QuPath
 - **Phasor analysis**: calibrated phasor plots, interactive elliptical cursors, spatial filtering (gaussian/median/wavelet), two-component decomposition, automatic peak detection, session save/load
 
 Four entry points: desktop GUI, guided terminal UI, CLI scripts, Python API.
@@ -283,9 +284,9 @@ python run_tests.py integration  # integration tests only
 
 ## Roadmap
 
-Done: single FOV fitting, tile stitching, batch ROI processing, timelapse and z-stack analysis, phasor analysis, GUI, session restoration, compiled app, ROI analysis with QuPath export.
+Done: single FOV fitting, tile stitching, batch ROI processing, timelapse and z-stack analysis, phasor analysis, GUI, session restoration, compiled app, ROI analysis with QuPath export, cell segmentation into ROIs.
 
-Up next: config persistence, stat histograms, auto-region detection, batch n-exp in GUI. Chemical validation and publication pending.
+Up next: filtering and histograms of ROI statistics, custom decay models and cost functions. Chemical validation and publication pending.
 
 See [ROADMAP.md](Docs/ROADMAP.md) for details.
 

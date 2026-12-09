@@ -15,12 +15,12 @@ def make_intensity_image(ptu_path, rotate_90_cw=True, save_image=False):
         normed = cv2.normalize(intensity.astype(np.float32), None, 0, 255,
                                cv2.NORM_MINMAX).astype(np.uint8)
         cv2.imwrite(out_path, normed)
-        print(f"  Saved intensity image: {out_path}")
+        print(f'  Saved intensity image: {out_path}')
     return intensity
 
 def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
                    flow_threshold=0.5, cellprob_threshold=0.0, resize_to=224,
-                   gpu=True):
+                   gpu=True, return_labels=False, diameter=None):
     try:
         from cellpose import models as cp_models
     except ImportError:
@@ -28,13 +28,13 @@ def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
     if isinstance(intensity_image, (str, Path)):
         img = cv2.imread(str(intensity_image), cv2.IMREAD_GRAYSCALE)
         if img is None:
-            raise FileNotFoundError(f"Could not read image: {intensity_image}")
+            raise FileNotFoundError(f'Could not read image: {intensity_image}')
     elif isinstance(intensity_image, np.ndarray):
         img = intensity_image
     else:
-        raise TypeError(f"Expected file path or ndarray, got {type(intensity_image)}")
+        raise TypeError(f'Expected file path or ndarray, got {type(intensity_image)}')
     if img.ndim != 2:
-        raise ValueError(f"Expected 2-D array, got shape {img.shape}")
+        raise ValueError(f'Expected 2-D array, got shape {img.shape}')
     orig_h, orig_w = img.shape
     lo, hi = np.percentile(img, [1, 99])
     span = float(hi - lo) if hi != lo else 1.0
@@ -46,6 +46,7 @@ def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
     model = cp_models.CellposeModel(gpu=gpu)
     labels, _, _ = model.eval(
         img_input,
+        diameter=diameter,
         flow_threshold=flow_threshold,
         cellprob_threshold=cellprob_threshold,
         normalize={'tile_norm_blocksize': 0},
@@ -53,12 +54,27 @@ def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
     labels = labels.astype(np.int32)
     if resize_to is not None and (orig_h != resize_to or orig_w != resize_to):
         labels = cv2.resize(labels, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
+    if return_labels:
+        return labels
     mask_bool = labels > 0
     if save_mask and path is not None:
         out_path = str(Path(path).with_suffix('')) + '_cell_mask.png'
         cv2.imwrite(out_path, mask_bool.astype(np.uint8) * 255)
-        print(f"  Saved cell mask: {out_path}")
+        print(f'  Saved cell mask: {out_path}')
     return mask_bool
+
+def cell_outlines(labels):
+    from scipy import ndimage
+    out = []
+    for i, sl in enumerate(ndimage.find_objects(labels), start=1):
+        if sl is None:
+            continue
+        contours, _ = cv2.findContours((labels[sl] == i).astype(np.uint8),
+                                       cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        pts = max(contours, key=cv2.contourArea).reshape(-1, 2) + [sl[1].start, sl[0].start]
+        if len(pts) >= 3:
+            out.append(pts.astype(float).tolist())
+    return out
 
 def apply_intensity_threshold(intensity_image, threshold):
     return intensity_image >= threshold
@@ -86,7 +102,7 @@ def pick_intensity_threshold(intensity_image, initial=None):
     n_total = img.size
     count_text = ax.text(
         0.01, 0.01,
-        f"{n_above:,}/{n_total:,} pixels kept ({100 * n_above / n_total:.1f} %)",
+        f'{n_above:,}/{n_total:,} pixels kept ({100 * n_above / n_total:.1f} %)',
         transform=ax.transAxes, fontsize=9,
         color='white', backgroundcolor=(0, 0, 0, 0.5),
         verticalalignment='bottom',
@@ -103,9 +119,9 @@ def pick_intensity_threshold(intensity_image, initial=None):
         rgba[mask_below] = [1, 0, 0, 0.35]
         overlay_im.set_data(rgba)
         n_above = int((~mask_below).sum())
-        ax.set_title(f"Intensity image  -  threshold = {thr} photons")
+        ax.set_title(f'Intensity image  -  threshold = {thr} photons')
         count_text.set_text(
-            f"{n_above:,}/{n_total:,} pixels kept ({100 * n_above / n_total:.1f} %)"
+            f'{n_above:,}/{n_total:,} pixels kept ({100 * n_above / n_total:.1f} %)'
         )
         fig.canvas.draw_idle()
     slider.on_changed(_update)
@@ -120,5 +136,5 @@ def pick_intensity_threshold(intensity_image, initial=None):
     fig.canvas.mpl_connect('key_press_event', _on_key)
     plt.show()
     chosen = state['threshold']
-    print(f"  Intensity threshold selected: {chosen} photons")
+    print(f'  Intensity threshold selected: {chosen} photons')
     return chosen

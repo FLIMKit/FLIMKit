@@ -487,6 +487,7 @@ class FOVPreviewPanel:
                 self._status.set('No stitched image found')
                 return
             intensity = tifffile.imread(str(intensity_files[0]))
+            self._intensity_map = intensity
             self._ax_img.clear()
             self._draw_intensity(self._ax_img, intensity)
             self._ax_img.set_title('Stitched ROI', fontsize=9, fontweight='bold', color='white')
@@ -1149,6 +1150,35 @@ class FOVPreviewPanel:
                 pass
             self._temp_line = None
         self._is_drawing = False
+    def _add_all_cells(self, seg_label, diameter=None):
+        import inspect
+        from tkinter import messagebox
+        from flimkit.image.tools import cell_outlines
+        from flimkit.plugins import segmenters
+        if self._intensity_map is None:
+            messagebox.showinfo('Segment Cells', 'Load an image first.')
+            return 0
+        seg = next((g for g in segmenters() if g.label == seg_label), None)
+        if seg is None:
+            messagebox.showerror('Segment Cells', 'No cell segmenter is loaded. Install cellpose, or add a segmenter plugin.')
+            return 0
+        kw = {'diameter': diameter} if diameter and 'diameter' in inspect.signature(seg.fn).parameters else {}
+        print(f'[Cell] Running {seg.label} on the intensity image {kw}...')
+        try:
+            labels = np.asarray(seg.fn(np.asarray(self._intensity_map, dtype=np.float32), **kw))
+        except Exception as e:
+            messagebox.showerror('Segment Cells', f'{seg.label} failed: {type(e).__name__}: {e}')
+            return 0
+        if labels.shape != np.shape(self._intensity_map)[:2]:
+            messagebox.showerror('Segment Cells', f'{seg.label} returned labels of shape {labels.shape}, expected {np.shape(self._intensity_map)[:2]}')
+            return 0
+        outlines = cell_outlines(labels.astype(np.int32))
+        for coords in outlines:
+            self._roi_manager.add_region(f'cell-{len(self._roi_manager.regions) + 1}', 'polygon', coords)
+        self._redraw_region_overlays()
+        self._save_regions_update()
+        print(f'[Cell] Added {len(outlines)} cell region(s)')
+        return len(outlines)
     def _finalize_drawing(self, tool_type: str):
         if len(self._draw_coords) < 2:
             print(f'[Drawing] Cancelled {tool_type} (insufficient points)')

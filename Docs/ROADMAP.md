@@ -23,7 +23,7 @@ Models and cost functions are what is left, and they are one job rather than two
 ## Medium Priority - To Do
 
 ### 1. Auto-Detect Regions
-Automatic boundary detection for regions of interest based on intensity or lifetime gradients.
+Automatic boundary detection for regions of interest based on lifetime gradients. Regions from the intensity image are covered by Segment Cells in the ROI Analysis tab, which adds one region per cell from Cellpose-SAM, an intensity threshold or a segmenter plugin.
 
 ### 2. T2-mode TTTR decoding
 Decode PicoQuant T2-mode records (used for FCS and point timing) alongside the current T3 modes, by deriving each photon's microtime from the recorded sync events. Blocked on a real T2 test file, ideally a matched T2/T3 pair of the same sample to validate against. Could later extend to older PicoQuant formats (`.pt3`/`.ht3`/`.phu`).
