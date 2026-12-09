@@ -54,14 +54,12 @@ def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
     labels = labels.astype(np.int32)
     if resize_to is not None and (orig_h != resize_to or orig_w != resize_to):
         labels = cv2.resize(labels, (orig_w, orig_h), interpolation=cv2.INTER_NEAREST)
-    if return_labels:
-        return labels
     mask_bool = labels > 0
     if save_mask and path is not None:
         out_path = str(Path(path).with_suffix('')) + '_cell_mask.png'
         cv2.imwrite(out_path, mask_bool.astype(np.uint8) * 255)
         print(f'  Saved cell mask: {out_path}')
-    return mask_bool
+    return labels if return_labels else mask_bool
 
 def cell_outlines(labels):
     from scipy import ndimage

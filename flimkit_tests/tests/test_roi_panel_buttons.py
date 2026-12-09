@@ -93,3 +93,30 @@ def test_segment_cells_drops_the_result_when_the_image_changes(root):
     panel.run_with_progress = run_with_progress
     panel._segment_cells()
     assert preview._roi_manager.get_all_regions() == []
+
+
+def test_segment_cells_drops_the_result_when_cancelled(root):
+    import threading
+    panel, preview = _cell_panel(root)
+    def run_with_progress(task, name, on_done=None):
+        cancelled = threading.Event()
+        cancelled.set()
+        on_done(task(None, cancelled))
+    panel.run_with_progress = run_with_progress
+    panel._segment_cells()
+    assert preview._roi_manager.get_all_regions() == []
+    assert 'cancelled' in panel._status.get()
+
+
+def test_fit_roi_decay_refuses_a_stitched_image(root, monkeypatch):
+    from tkinter import messagebox
+    panel, preview = _cell_panel(root)
+    preview._stitched_view = True
+    warnings = []
+    monkeypatch.setattr(messagebox, 'showwarning', lambda title, msg: warnings.append(msg))
+    started = []
+    panel.run_with_progress = lambda *a, **k: started.append(a)
+    panel.get_fit_params = lambda: {'ptu_path': __file__}
+    panel._fit_roi_decay()
+    assert started == []
+    assert len(warnings) == 1 and 'stitched' in warnings[0]

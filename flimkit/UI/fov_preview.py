@@ -125,6 +125,7 @@ class FOVPreviewPanel:
         int_combo.pack(side='left', padx=(6, 2))
         int_combo.bind('<<ComboboxSelected>>', lambda _e: self._on_update_display())
         self._ptu_path = None
+        self._stitched_view = False
         self._lifetime_map = None
         self._pixel_maps = None
         self._intensity_map = None
@@ -157,6 +158,7 @@ class FOVPreviewPanel:
     def load_fov(self, ptu_path: Optional[str], _keep_zstack=False):
         if not _keep_zstack:
             self._hide_zstack()
+        self._stitched_view = False
         self._lifetime_map = None
         self._intensity_map = None
         self._pixel_maps = None
@@ -222,6 +224,8 @@ class FOVPreviewPanel:
     def display_fit_results(self, ptu_path: str, fit_result: dict, _keep_zstack=False):
         if not _keep_zstack:
             self._hide_zstack()
+        if ptu_path:
+            self._stitched_view = False
         try:
             from flimkit.formats import FLIMFile
             import numpy as np
@@ -490,6 +494,7 @@ class FOVPreviewPanel:
             self._intensity_map = intensity
             self._pixel_maps = None
             self._ptu_path = None
+            self._stitched_view = True
             self._ax_img.clear()
             self._draw_intensity(self._ax_img, intensity)
             self._ax_img.set_title('Stitched ROI', fontsize=9, fontweight='bold', color='white')
