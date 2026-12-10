@@ -273,6 +273,9 @@ class _UIBuilder:
         tools_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Tools', menu=tools_menu)
         self._build_plugin_menu(tools_menu, ('Tools',))
+        addons_menu = tk.Menu(menubar, tearoff=0)
+        addons_menu.configure(postcommand=lambda m=addons_menu: self._fill_addons_menu(m))
+        menubar.add_cascade(label='Plugins', menu=addons_menu)
         help_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Help', menu=help_menu)
         help_menu.add_command(label='About', command=self._menu_about)
@@ -283,6 +286,7 @@ class _UIBuilder:
         help_menu.add_command(label='View Error Logs', command=self._menu_view_error_logs)
         help_menu.add_command(label='Export Error Logs', command=self._menu_export_error_logs)
         self.root.after(800, self._maybe_prompt_user_plugins)
+        self.root.after(3000, self._refresh_addon_list)
         self.root.after(2000, self._remove_update_backup)
     _RECENT_FILE = os.path.join(os.path.expanduser('~'), '.flimkit', 'recent.json')
     _MAX_RECENT = 10
@@ -903,6 +907,40 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             lines.append(f'--- {result.source} ---')
             lines.append(result.error.strip())
         return '\n'.join(lines)
+
+    def _fill_addons_menu(self, menu):
+        from flimkit.plugins.addons import addon_list, installed_version
+        menu.delete(0, 'end')
+        for dist, label in addon_list():
+            version = installed_version(dist)
+            text = f'Update {label} ({version} installed)' if version else f'Install {label}'
+            menu.add_command(label=text, command=lambda d=dist: self._menu_install_addon(d))
+
+    def _refresh_addon_list(self):
+        import threading
+        from flimkit.plugins.addons import refresh_addon_list
+        def work():
+            try:
+                refresh_addon_list()
+            except Exception as e:
+                print(f'[Plugins] could not update the add-on list, using the saved one: {e}')
+        threading.Thread(target=work, daemon=True).start()
+
+    def _menu_install_addon(self, dist):
+        from flimkit import plugins
+        from flimkit.plugins.addons import install_addon
+        if not plugins.user_plugins_allowed():
+            if not messagebox.askyesno('Install add-on',
+                                       f'FLIMKit only loads add-ons from {plugins.user_dir()} once you allow it. '
+                                       f'Allow it and install {dist}?'):
+                return
+            plugins.allow_user_plugins(True)
+        def task(progress_callback=None, cancel_event=None):
+            return install_addon(dist)
+        def on_done(result):
+            version, path = result
+            messagebox.showinfo('Add-on installed', f'{dist} {version} is saved to {path}. Restart FLIMKit to load it.')
+        self.run_with_progress(task, f'Installing {dist}', on_done=on_done)
 
     def _build_cellpose_download(self, parent, win):
         import threading

@@ -2023,6 +2023,7 @@ These add-ons are maintained alongside FLIMKit, each with its own page:
 | Z-stack explorer | `flimkit-zstack-explorer` | A 3D point-cloud viewer of a z-stack's intensity and lifetime | [Z-stack Explorer](#z-stack-explorer) |
 | Web UI | `flimkit-web-ui` | Every desktop mode in a browser page | [Web UI](#web-ui) |
 | MuFLE unmixing | `flimkit-mufle` | Spectral-temporal unmixing of multi-channel decays | [Spectral Unmixing (MuFLE)](#spectral-unmixing-mufle) |
+| Time-resolved anisotropy | `flimkit-anisotropy` | Rotational correlation times from matched parallel and perpendicular PTU acquisitions | [FLIMKit-Anisotropy](https://github.com/FLIMKit/FLIMKit-Anisotropy) |
 
 [Writing Your Own Plugin](#writing-your-own-plugin) covers the hooks, and [Plugin Troubleshooting](#plugin-troubleshooting) covers what to do when one does not show up or fails.
 
@@ -2035,7 +2036,7 @@ With all of them installed, plus the two examples from `examples/plugins/`, the 
 There are three routes, and which one to use depends on how you run FLIMKit.
 
 - **From source or pip**: `pip install` the package into the same environment FLIMKit runs from. It declares a `flimkit.plugins` entry point and registers on the next start. A package installed into another environment, or with a different `pip`, installs cleanly and is never seen.
-- **Compiled app**: the app has no `pip`, so download the add-on's `.whl` from its releases and drop it into `~/.flimkit/plugins/`. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
+- **Compiled app**: use the **Plugins** menu next to Tools. It lists the add-ons named in [FLIMKit/flimkit-addons](https://github.com/FLIMKit/flimkit-addons), which FLIMKit fetches a few seconds after it starts and keeps in `~/.flimkit/addons.json` (a built-in copy is used until the first fetch succeeds), downloads the one you pick from PyPI, checks it against the checksum PyPI publishes, and saves it into `~/.flimkit/plugins/`, asking first to allow loading from that folder. Restart FLIMKit to load it. An add-on that is already there shows its version, and picking it again updates it. Without internet, take the `.whl` from the FLIMKit release, where each add-on's wheel is attached, and drop it into `~/.flimkit/plugins/` yourself. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
 - **A single script**: put the `.py` file, or a folder with an `__init__.py`, in `~/.flimkit/plugins/`. FLIMKit does not load from that folder until you enable it (below).
 
 QuPath and Fiji need their own half as well, a jar on their side. Their pages say where it goes.
