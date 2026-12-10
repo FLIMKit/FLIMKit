@@ -1,4 +1,4 @@
-__version__ = '0.16.2'
+__version__ = '0.16.3'
 fitter_version = '29'
 app_name = 'FLIMKitDEV' if '+dev' in __version__ else 'FLIMKit'
 
@@ -61,5 +61,6 @@ Need to add Phasor once added to the codebase, and update version to 1.0. And ad
 0.16.0 -> Segment Cells adds every cell in the image as an ROI, from Cellpose-SAM, an intensity threshold or a segmenter plugin, and plugins can register segmenters with @segmenter. Per-tile fits copy each decoded tile once. The fitters are unchanged, so fitter_version stays at 29.
 0.16.1 -> Segment Cells and the cell mask work in the compiled app, which left out torchvision's compiled operators. A Plugins menu installs and updates the add-ons named in FLIMKit/flimkit-addons, and Preferences can download the Cellpose model with a progress bar. The fitters are unchanged, so fitter_version stays at 29.
 0.16.2 -> 0.16.1 was tagged but its app build failed, so it was never released. 0.16.2 carries its changes, with the app build pinned to torch 2.14 and torchvision 0.29. fitter_version stays at 29.
+0.16.3 -> FLIMKit says at start-up when it or an add-on is out of date, and Update installs each one the way it was installed. The Files tab in Preferences scrolls. fitter_version stays at 29.
 1.0.0 -> release version with all core features implemented and tested
 1.5.0 (or 2.0) -> validation of fitting results with known fluorophores.'''
