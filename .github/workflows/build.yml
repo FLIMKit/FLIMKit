@@ -225,7 +225,6 @@ jobs:
         run: |
           mkdir -p release
           find artifacts -type f \( -name '*.zip' -o -name '*.pdf' \) -exec cp {} release/ \;
-          python3 -m pip download --no-deps --only-binary :all: -d release flimkit-bridge flimkit-web-ui flimkit-mufle flimkit-zstack-explorer
           ls -lh release/
 
       - name: Replace today's dev release
