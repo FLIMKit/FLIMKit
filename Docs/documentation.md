@@ -396,7 +396,7 @@ The Machine IRF path box appears under the options when a machine IRF method is 
 
 | Option | What it does |
 |---|---|
-| Apply cell mask (Cellpose-SAM) | Segments cells in the intensity image and fits only inside them, so background pixels don't add noise-dominated lifetimes to the statistics. It runs on the GPU when there is one. Needs the `segmentation` extra. |
+| Apply cell mask (Cellpose-SAM) | Segments cells in the intensity image and fits only inside them, so background pixels don't add noise-dominated lifetimes to the statistics. It runs on the GPU when there is one. Needs the `segmentation` extra. The Cellpose-SAM model (1.2 GB) downloads on first use; to fetch it beforehand, with a progress bar, use Download Cellpose model in File > Preferences > Files. |
 | Intensity threshold (min photons/px) | Skips pixels below this count. Blank means no threshold. |
 | Apply Coates pile-up correction | Corrects the early-photon bias at high count rates. The log prints the photons per pulse at the start of each fit: tick this above about 5%. The corrected decay is no longer Poisson, so χ²_r is unreliable with it on, though the lifetimes are not. |
 | Time-varying background PTU | A separate acquisition of a fluorophore-free region (medium, buffer). Its decay shape is fitted as a scaled background instead of a flat offset ([Time-varying background correction](#time-varying-background-correction)). |
