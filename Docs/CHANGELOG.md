@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-## [0.16.1] - 2026-12-10
+## [0.16.2] - 2026-12-10
+
+0.16.1 was tagged but its app build failed, so it was never released. Its changes are in this release.
 
 ### Added
 - A Plugins menu next to Tools installs or updates the add-ons named in the FLIMKit/flimkit-addons list: the FLIMKit bridge, the web UI, MuFLE, time-resolved anisotropy and the z-stack explorer. It downloads the add-on's pure-Python wheel from PyPI, checks it against PyPI's SHA-256, and saves it into `~/.flimkit/plugins/`, so the compiled app gets add-ons without anyone downloading files by hand. The list is fetched in the background a few seconds after FLIMKit starts, so an add-on can be added without a FLIMKit release, and only `flimkit-` packages are accepted from it.
