@@ -462,8 +462,10 @@ class _UIBuilder:
         fmt_var = tk.StringVar(value=prefs.get('export_format', 'CSV'))
         ttk.Combobox(anal_frame, textvariable=fmt_var,
                      values=['CSV', 'Excel', 'NumPy'], state='readonly').pack(anchor='w', pady=(0, 10))
-        files_frame = ttk.Frame(note, padding=10)
-        note.add(files_frame, text='Files')
+        files_tab = ttk.Frame(note)
+        note.add(files_tab, text='Files')
+        files_outer, files_frame = self._make_scroll_frame(files_tab)
+        files_outer.pack(fill=tk.BOTH, expand=True)
         ttk.Label(files_frame, text='Output Directory:', font=('TkDefaultFont', 10)).pack(anchor='w', pady=(5, 0))
         saved_outdir = prefs.get('output_directory', '') or os.path.expanduser('~/FLIMKit/output')
         output_var = tk.StringVar(value=saved_outdir)
@@ -530,7 +532,7 @@ class _UIBuilder:
             if mirf:
                 problem = self._machine_irf_problem(mirf)
                 if problem:
-                    note.select(files_frame)
+                    note.select(files_tab)
                     messagebox.showerror('Default machine IRF', problem, parent=pref_win)
                     return
             chosen = []
