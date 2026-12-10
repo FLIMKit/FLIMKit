@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- A Plugins menu next to Tools installs or updates the FLIMKit bridge, the web UI, MuFLE and the z-stack explorer. It downloads the add-on's pure-Python wheel from PyPI, checks it against PyPI's SHA-256, and saves it into `~/.flimkit/plugins/`, so the compiled app gets add-ons without anyone downloading files by hand. Only those four packages can be installed from it.
+- Each release carries the add-ons' wheels next to the apps, for installing without internet.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

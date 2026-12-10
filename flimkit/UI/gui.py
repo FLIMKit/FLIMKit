@@ -273,6 +273,9 @@ class _UIBuilder:
         tools_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Tools', menu=tools_menu)
         self._build_plugin_menu(tools_menu, ('Tools',))
+        addons_menu = tk.Menu(menubar, tearoff=0)
+        addons_menu.configure(postcommand=lambda m=addons_menu: self._fill_addons_menu(m))
+        menubar.add_cascade(label='Plugins', menu=addons_menu)
         help_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Help', menu=help_menu)
         help_menu.add_command(label='About', command=self._menu_about)
@@ -902,6 +905,30 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             lines.append(f'--- {result.source} ---')
             lines.append(result.error.strip())
         return '\n'.join(lines)
+
+    def _fill_addons_menu(self, menu):
+        from flimkit.plugins.addons import ADDONS, installed_version
+        menu.delete(0, 'end')
+        for dist, label in ADDONS:
+            version = installed_version(dist)
+            text = f'Update {label} ({version} installed)' if version else f'Install {label}'
+            menu.add_command(label=text, command=lambda d=dist: self._menu_install_addon(d))
+
+    def _menu_install_addon(self, dist):
+        from flimkit import plugins
+        from flimkit.plugins.addons import install_addon
+        if not plugins.user_plugins_allowed():
+            if not messagebox.askyesno('Install add-on',
+                                       f'FLIMKit only loads add-ons from {plugins.user_dir()} once you allow it. '
+                                       f'Allow it and install {dist}?'):
+                return
+            plugins.allow_user_plugins(True)
+        def task(progress_callback=None, cancel_event=None):
+            return install_addon(dist)
+        def on_done(result):
+            version, path = result
+            messagebox.showinfo('Add-on installed', f'{dist} {version} is saved to {path}. Restart FLIMKit to load it.')
+        self.run_with_progress(task, f'Installing {dist}', on_done=on_done)
 
     def _menu_plugins(self):
         from flimkit import plugins
