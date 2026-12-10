@@ -1961,6 +1961,21 @@ built from its version tag.
 
 ### Updating the app
 
+A few seconds after it starts, FLIMKit checks GitHub for a newer release and PyPI for newer versions of the add-ons you have installed. If anything is out of date, a window lists each one with the installed and latest version. Nothing appears when everything is current or there is no internet.
+
+Update installs each one the way it was installed:
+
+| Installed as | Updated with |
+|---|---|
+| Compiled app | the download described below |
+| Git clone on `main` or `dev` | `python update.py` |
+| pip | `python -m pip install -U "flimkit[gui]"` |
+| Add-on installed with pip | `python -m pip install -U <add-on>` |
+| Add-on in `~/.flimkit/plugins/` | the same download as the Plugins menu |
+| Add-on in both places | both of the above |
+
+A clone on another branch is told about the release but not updated, since a pull might not be what that branch wants. If a step fails, the window shows its output and the command to run yourself, and the other steps still run. Skip this version hides the window until something newer comes out.
+
 Help > Check for Updates shows a Download and install button when a newer build
 is on GitHub. A released FLIMKit is offered the latest release, and FLIMKitDEV
 the latest dev build. It downloads the zip for your platform (337 MB for macOS
@@ -2036,7 +2051,7 @@ With all of them installed, plus the two examples from `examples/plugins/`, the 
 There are three routes, and which one to use depends on how you run FLIMKit.
 
 - **From source or pip**: `pip install` the package into the same environment FLIMKit runs from. It declares a `flimkit.plugins` entry point and registers on the next start. A package installed into another environment, or with a different `pip`, installs cleanly and is never seen.
-- **Compiled app**: use the **Plugins** menu next to Tools. It lists the add-ons named in [FLIMKit/flimkit-addons](https://github.com/FLIMKit/flimkit-addons), which FLIMKit fetches a few seconds after it starts and keeps in `~/.flimkit/addons.json` (a built-in copy is used until the first fetch succeeds), downloads the one you pick from PyPI, checks it against the checksum PyPI publishes, and saves it into `~/.flimkit/plugins/`, asking first to allow loading from that folder. Restart FLIMKit to load it. An add-on that is already there shows its version, and picking it again updates it. Without internet, take the `.whl` from the FLIMKit release, where each add-on's wheel is attached, and drop it into `~/.flimkit/plugins/` yourself. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
+- **Compiled app**: use the **Plugins** menu next to Tools. It lists the add-ons named in [FLIMKit/flimkit-addons](https://github.com/FLIMKit/flimkit-addons), which FLIMKit fetches a few seconds after it starts and keeps in `~/.flimkit/addons.json` (a built-in copy is used until the first fetch succeeds), downloads the one you pick from PyPI, checks it against the checksum PyPI publishes, and saves it into `~/.flimkit/plugins/`, asking first to allow loading from that folder. Restart FLIMKit to load it. An add-on that is already there shows its version, and picking it again updates it. Without internet, download the add-on's `.whl` from its PyPI page on another machine and drop it into `~/.flimkit/plugins/` yourself. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
 - **A single script**: put the `.py` file, or a folder with an `__init__.py`, in `~/.flimkit/plugins/`. FLIMKit does not load from that folder until you enable it (below).
 
 QuPath and Fiji need their own half as well, a jar on their side. Their pages say where it goes.
