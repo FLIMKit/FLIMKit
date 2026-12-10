@@ -129,7 +129,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install 'torch==2.14.*' 'torchvision==0.29.*' --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
 
       - name: Install tkinter + libGL (Ubuntu)
