@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- FLIMKit checks for a newer release, and newer versions of the installed add-ons, a few seconds after it starts. When something is out of date, a window lists it, and Update installs each one the way it was installed: the app download for the compiled app, `update.py` for a clone on `main` or `dev`, and pip for a pip install or a pip-installed add-on. Skip this version hides it until something newer comes out.
+
+### Changed
+- Releases no longer carry the add-ons' wheels. They were copies frozen on release day, and the anisotropy add-on was left out. The Plugins menu and the update window fetch the latest from PyPI.
+
 ## [0.16.2] - 2026-12-10
 
 0.16.1 was tagged but its app build failed, so it was never released. Its changes are in this release.

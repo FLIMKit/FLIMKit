@@ -288,6 +288,7 @@ class _UIBuilder:
         self.root.after(800, self._maybe_prompt_user_plugins)
         self.root.after(3000, self._refresh_addon_list)
         self.root.after(2000, self._remove_update_backup)
+        self.root.after(5000, self._check_updates_at_startup)
     _RECENT_FILE = os.path.join(os.path.expanduser('~'), '.flimkit', 'recent.json')
     _MAX_RECENT = 10
 
@@ -941,6 +942,105 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             version, path = result
             messagebox.showinfo('Add-on installed', f'{dist} {version} is saved to {path}. Restart FLIMKit to load it.')
         self.run_with_progress(task, f'Installing {dist}', on_done=on_done)
+
+    def _check_updates_at_startup(self):
+        from flimkit.utils.config_manager import cfg
+        from flimkit.utils.update_status import collect_updates, has_rows, visible_updates
+        skipped = cfg.get('updates.skipped', {}) or {}
+        def work():
+            try:
+                shown = visible_updates(collect_updates(), skipped)
+            except Exception as e:
+                print(f'[Updates] check failed: {e}')
+                return
+            if has_rows(shown):
+                self.root.after(0, lambda: self._show_update_popup(shown))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_update_popup(self, updates):
+        from flimkit.utils.config_manager import cfg
+        from flimkit.utils.update_status import skip_record
+        rows = ([updates['flimkit']] if updates['flimkit'] else []) + updates['addons']
+        win = tk.Toplevel(self.root)
+        win.title('Updates available')
+        win.resizable(False, False)
+        ttk.Label(win, text='Newer versions are available:', font=('TkDefaultFont', 11, 'bold')).pack(anchor='w', padx=16, pady=(14, 6))
+        for row in rows:
+            line = f"{row['label']}: {row['installed']} -> {row['latest']}"
+            if row['how'] == 'both':
+                line += ' (installed with pip and in the plugins folder; both copies are updated)'
+            if row['step'] is None:
+                line += ' (this branch is not updated from here; switch to main or dev, or pull it yourself)'
+            ttk.Label(win, text=line, wraplength=520, justify='left').pack(anchor='w', padx=24)
+        buttons = ttk.Frame(win)
+        buttons.pack(fill='x', padx=16, pady=14)
+        def skip():
+            cfg.set('updates.skipped', skip_record(updates))
+            cfg.save()
+            win.destroy()
+        update = ttk.Button(buttons, text='Update', command=lambda: (win.destroy(), self._run_update_steps(updates)))
+        update.pack(side='left')
+        if all(r['step'] is None for r in rows):
+            update.state(['disabled'])
+        ttk.Button(buttons, text='Skip this version', command=skip).pack(side='left', padx=8)
+        ttk.Button(buttons, text='Close', command=win.destroy).pack(side='right')
+
+    def _run_update_steps(self, updates):
+        import shlex
+        import subprocess
+        from flimkit.plugins.addons import install_addon
+        from flimkit.utils.update_status import pip_step
+        rows = [r for r in ([updates['flimkit']] if updates['flimkit'] else []) + updates['addons'] if r['step'] is not None]
+        app_update = any(r['step'][0] == 'app' for r in rows)
+        steps = [r for r in rows if r['step'][0] != 'app']
+        win = tk.Toplevel(self.root)
+        win.title('Updating')
+        win.geometry('760x420')
+        out = scrolledtext.ScrolledText(win, wrap=tk.WORD)
+        out.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        def say(text):
+            def put():
+                try:
+                    out.insert(tk.END, text + '\n')
+                    out.see(tk.END)
+                except tk.TclError:
+                    pass
+            self.root.after(0, put)
+        env = dict(os.environ, PYTHONIOENCODING='utf-8')
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
+        def run(cmd):
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', env=env, creationflags=flags)
+            for line in proc.stdout:
+                say(line.rstrip())
+            if proc.wait() != 0:
+                raise RuntimeError(f'exited with code {proc.returncode}')
+        def work():
+            for row in steps:
+                kind, arg = row['step']
+                say(f"Updating {row['label']} to {row['latest']}...")
+                parts = [('pip', pip_step(arg)[1]), ('folder', arg)] if kind == 'both' else [(kind, arg)]
+                for part, value in parts:
+                    try:
+                        if part == 'folder':
+                            version, path = install_addon(value)
+                            say(f'Saved {path}')
+                        else:
+                            run(value)
+                    except Exception as e:
+                        command = shlex.join(value) if part != 'folder' else f'Plugins > {row["label"]}'
+                        say(f'Failed: {e}. Run this yourself: {command}')
+            if app_update:
+                say('Looking up the FLIMKit app build...')
+                try:
+                    from flimkit.utils.app_update import findLatestBuild
+                    build = findLatestBuild()
+                except Exception as e:
+                    say(f'Could not look up the app build: {e}. Use Help > Check for Updates.')
+                    return
+                self.root.after(0, lambda: self._install_app_update(build))
+                return
+            say('Done. Restart FLIMKit to use the new versions.')
+        threading.Thread(target=work, daemon=True).start()
 
     def _build_cellpose_download(self, parent, win):
         import threading
