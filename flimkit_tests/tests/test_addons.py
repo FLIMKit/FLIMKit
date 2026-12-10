@@ -21,7 +21,7 @@ def _pypi(monkeypatch, version='0.9.2', data=WHEEL, sha=None, filename=None):
     calls = []
     def fetch(url, timeout=30):
         calls.append(url)
-        return json.dumps(listing).encode() if url.startswith('https://pypi.org') else data
+        return json.dumps(listing).encode() if url == addons.PYPI_JSON.format('flimkit-bridge') else data
     monkeypatch.setattr(addons, '_fetch', fetch)
     return calls
 
