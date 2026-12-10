@@ -273,6 +273,9 @@ class _UIBuilder:
         tools_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Tools', menu=tools_menu)
         self._build_plugin_menu(tools_menu, ('Tools',))
+        addons_menu = tk.Menu(menubar, tearoff=0)
+        addons_menu.configure(postcommand=lambda m=addons_menu: self._fill_addons_menu(m))
+        menubar.add_cascade(label='Plugins', menu=addons_menu)
         help_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label='Help', menu=help_menu)
         help_menu.add_command(label='About', command=self._menu_about)
@@ -283,6 +286,7 @@ class _UIBuilder:
         help_menu.add_command(label='View Error Logs', command=self._menu_view_error_logs)
         help_menu.add_command(label='Export Error Logs', command=self._menu_export_error_logs)
         self.root.after(800, self._maybe_prompt_user_plugins)
+        self.root.after(3000, self._refresh_addon_list)
         self.root.after(2000, self._remove_update_backup)
     _RECENT_FILE = os.path.join(os.path.expanduser('~'), '.flimkit', 'recent.json')
     _MAX_RECENT = 10
@@ -480,6 +484,7 @@ class _UIBuilder:
                    command=lambda: mirf_var.set('')).pack(anchor='w')
         ttk.Label(files_frame, text=f'Blank uses the built-in {FACTORY_MACHINE_IRF_DEFAULT_PATH}',
                   foreground='grey', wraplength=480).pack(anchor='w', pady=(4, 0))
+        self._build_cellpose_download(files_frame, pref_win)
         from flimkit import plugins
         plug_frame = ttk.Frame(note, padding=10)
         note.add(plug_frame, text='Plugins')
@@ -902,6 +907,96 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
             lines.append(f'--- {result.source} ---')
             lines.append(result.error.strip())
         return '\n'.join(lines)
+
+    def _fill_addons_menu(self, menu):
+        from flimkit.plugins.addons import addon_list, installed_version
+        menu.delete(0, 'end')
+        for dist, label in addon_list():
+            version = installed_version(dist)
+            text = f'Update {label} ({version} installed)' if version else f'Install {label}'
+            menu.add_command(label=text, command=lambda d=dist: self._menu_install_addon(d))
+
+    def _refresh_addon_list(self):
+        import threading
+        from flimkit.plugins.addons import refresh_addon_list
+        def work():
+            try:
+                refresh_addon_list()
+            except Exception as e:
+                print(f'[Plugins] could not update the add-on list, using the saved one: {e}')
+        threading.Thread(target=work, daemon=True).start()
+
+    def _menu_install_addon(self, dist):
+        from flimkit import plugins
+        from flimkit.plugins.addons import install_addon
+        if not plugins.user_plugins_allowed():
+            if not messagebox.askyesno('Install add-on',
+                                       f'FLIMKit only loads add-ons from {plugins.user_dir()} once you allow it. '
+                                       f'Allow it and install {dist}?'):
+                return
+            plugins.allow_user_plugins(True)
+        def task(progress_callback=None, cancel_event=None):
+            return install_addon(dist)
+        def on_done(result):
+            version, path = result
+            messagebox.showinfo('Add-on installed', f'{dist} {version} is saved to {path}. Restart FLIMKit to load it.')
+        self.run_with_progress(task, f'Installing {dist}', on_done=on_done)
+
+    def _build_cellpose_download(self, parent, win):
+        import threading
+        ttk.Label(parent, text='Cellpose-SAM model:', font=('TkDefaultFont', 10)).pack(anchor='w', pady=(12, 0))
+        status = tk.StringVar()
+        ttk.Label(parent, textvariable=status, foreground='grey', wraplength=480).pack(anchor='w')
+        row = ttk.Frame(parent)
+        row.pack(anchor='w', fill='x', pady=(4, 0))
+        button = ttk.Button(row, text='Download Cellpose model')
+        button.pack(side='left')
+        bar = ttk.Progressbar(row, length=220, mode='determinate')
+        bar.pack(side='left', padx=(8, 0))
+        try:
+            from flimkit.image.tools import cellpose_model_path, download_cellpose_model
+            path, _ = cellpose_model_path()
+        except ImportError:
+            status.set('Cellpose is not installed, so Segment Cells and the cell mask are unavailable.')
+            button.state(['disabled'])
+            return
+        if os.path.exists(path):
+            status.set(f'Downloaded: {path}')
+            button.state(['disabled'])
+            bar['value'] = 100
+            return
+        status.set(f'Not downloaded yet. It is about 1.2 GB and goes to {path}. '
+                   f'Without it, the first Segment Cells or cell mask run downloads it.')
+        state = {'done': 0, 'total': 0, 'error': None, 'finished': False}
+        def work():
+            try:
+                download_cellpose_model(progress=lambda d, t: state.update(done=d, total=t))
+            except Exception as e:
+                state['error'] = f'{type(e).__name__}: {e}'
+            state['finished'] = True
+        def poll():
+            if not win.winfo_exists():
+                return
+            done, total = state['done'], state['total']
+            if total:
+                bar['value'] = 100 * done / total
+                status.set(f'Downloading: {done / 1048576:.0f} of {total / 1048576:.0f} MB ({100 * done / total:.0f}%)')
+            if state['finished']:
+                if state['error']:
+                    status.set(f'Download failed: {state["error"]}')
+                    button.state(['!disabled'])
+                else:
+                    bar['value'] = 100
+                    status.set(f'Downloaded: {path}')
+                return
+            win.after(200, poll)
+        def start():
+            state.update(done=0, total=0, error=None, finished=False)
+            button.state(['disabled'])
+            status.set('Starting the download...')
+            threading.Thread(target=work, daemon=True).start()
+            win.after(200, poll)
+        button.configure(command=start)
 
     def _menu_plugins(self):
         from flimkit import plugins

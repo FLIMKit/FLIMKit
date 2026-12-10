@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-10
+
+### Added
+- A Plugins menu next to Tools installs or updates the add-ons named in the FLIMKit/flimkit-addons list: the FLIMKit bridge, the web UI, MuFLE, time-resolved anisotropy and the z-stack explorer. It downloads the add-on's pure-Python wheel from PyPI, checks it against PyPI's SHA-256, and saves it into `~/.flimkit/plugins/`, so the compiled app gets add-ons without anyone downloading files by hand. The list is fetched in the background a few seconds after FLIMKit starts, so an add-on can be added without a FLIMKit release, and only `flimkit-` packages are accepted from it.
+- Each release carries the add-ons' wheels next to the apps, for installing without internet.
+- File > Preferences > Files has a Download Cellpose model button with a progress bar, so the 1.2 GB Cellpose-SAM model can be fetched ahead of time instead of on the first Segment Cells or cell mask run, where the only sign of progress was in the log. It goes to the folder Cellpose itself uses, `~/.cellpose/models`, and the download checks HTTPS certificates.
+
+### Fixed
+- Segment Cells and the cell mask failed in the compiled 0.16.0 app with "operator torchvision::nms does not exist". torchvision loads its compiled operators from a file next to its package rather than by import, so the app build left that file out. The build now bundles it, and a frozen test app ran a Cellpose-SAM segmentation with it.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added

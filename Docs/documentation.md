@@ -1,6 +1,6 @@
 # FLIMKit Documentation
 
-> **v0.16.0** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
+> **v0.16.1** - Python toolkit for Fluorescence Lifetime Imaging Microscopy
 
 > **Warning:** Active development. Cross-validate results with other software before drawing conclusions.
 
@@ -396,7 +396,7 @@ The Machine IRF path box appears under the options when a machine IRF method is 
 
 | Option | What it does |
 |---|---|
-| Apply cell mask (Cellpose-SAM) | Segments cells in the intensity image and fits only inside them, so background pixels don't add noise-dominated lifetimes to the statistics. It runs on the GPU when there is one. Needs the `segmentation` extra. |
+| Apply cell mask (Cellpose-SAM) | Segments cells in the intensity image and fits only inside them, so background pixels don't add noise-dominated lifetimes to the statistics. It runs on the GPU when there is one. Needs the `segmentation` extra. The Cellpose-SAM model (1.2 GB) downloads on first use; to fetch it beforehand, with a progress bar, use Download Cellpose model in File > Preferences > Files. |
 | Intensity threshold (min photons/px) | Skips pixels below this count. Blank means no threshold. |
 | Apply Coates pile-up correction | Corrects the early-photon bias at high count rates. The log prints the photons per pulse at the start of each fit: tick this above about 5%. The corrected decay is no longer Poisson, so χ²_r is unreliable with it on, though the lifetimes are not. |
 | Time-varying background PTU | A separate acquisition of a fluorophore-free region (medium, buffer). Its decay shape is fitted as a scaled background instead of a flat offset ([Time-varying background correction](#time-varying-background-correction)). |
@@ -2023,6 +2023,7 @@ These add-ons are maintained alongside FLIMKit, each with its own page:
 | Z-stack explorer | `flimkit-zstack-explorer` | A 3D point-cloud viewer of a z-stack's intensity and lifetime | [Z-stack Explorer](#z-stack-explorer) |
 | Web UI | `flimkit-web-ui` | Every desktop mode in a browser page | [Web UI](#web-ui) |
 | MuFLE unmixing | `flimkit-mufle` | Spectral-temporal unmixing of multi-channel decays | [Spectral Unmixing (MuFLE)](#spectral-unmixing-mufle) |
+| Time-resolved anisotropy | `flimkit-anisotropy` | Rotational correlation times from matched parallel and perpendicular PTU acquisitions | [FLIMKit-Anisotropy](https://github.com/FLIMKit/FLIMKit-Anisotropy) |
 
 [Writing Your Own Plugin](#writing-your-own-plugin) covers the hooks, and [Plugin Troubleshooting](#plugin-troubleshooting) covers what to do when one does not show up or fails.
 
@@ -2035,7 +2036,7 @@ With all of them installed, plus the two examples from `examples/plugins/`, the 
 There are three routes, and which one to use depends on how you run FLIMKit.
 
 - **From source or pip**: `pip install` the package into the same environment FLIMKit runs from. It declares a `flimkit.plugins` entry point and registers on the next start. A package installed into another environment, or with a different `pip`, installs cleanly and is never seen.
-- **Compiled app**: the app has no `pip`, so download the add-on's `.whl` from its releases and drop it into `~/.flimkit/plugins/`. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
+- **Compiled app**: use the **Plugins** menu next to Tools. It lists the add-ons named in [FLIMKit/flimkit-addons](https://github.com/FLIMKit/flimkit-addons), which FLIMKit fetches a few seconds after it starts and keeps in `~/.flimkit/addons.json` (a built-in copy is used until the first fetch succeeds), downloads the one you pick from PyPI, checks it against the checksum PyPI publishes, and saves it into `~/.flimkit/plugins/`, asking first to allow loading from that folder. Restart FLIMKit to load it. An add-on that is already there shows its version, and picking it again updates it. Without internet, take the `.whl` from the FLIMKit release, where each add-on's wheel is attached, and drop it into `~/.flimkit/plugins/` yourself. The wheel has to be pure Python (`py3-none-any`), and its dependencies have to be ones the app already bundles (`numpy`, `scipy`, `matplotlib`, `pandas`, `tifffile`, `zarr` and tkinter). The z-stack explorer's viewer needs PyVista, which the app does not bundle, so it only works from source.
 - **A single script**: put the `.py` file, or a folder with an `__init__.py`, in `~/.flimkit/plugins/`. FLIMKit does not load from that folder until you enable it (below).
 
 QuPath and Fiji need their own half as well, a jar on their side. Their pages say where it goes.
