@@ -1,4 +1,5 @@
 import cv2
+import os
 import numpy as np
 from pathlib import Path
 from flimkit.formats import FLIMFile
@@ -60,6 +61,41 @@ def make_cell_mask(intensity_image, save_mask=False, path=None, name=None,
         cv2.imwrite(out_path, mask_bool.astype(np.uint8) * 255)
         print(f'  Saved cell mask: {out_path}')
     return labels if return_labels else mask_bool
+
+def cellpose_model_path():
+    import inspect
+    from cellpose import models
+    name = inspect.signature(models.CellposeModel.__init__).parameters['pretrained_model'].default
+    return os.fspath(models.MODEL_DIR.joinpath(name)), models._MODEL_URL + name
+
+def download_cellpose_model(progress=None, cancel_event=None, chunk=1 << 20):
+    import urllib.request
+    path, url = cellpose_model_path()
+    if os.path.exists(path):
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    part = path + '.part'
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, 'wb') as fh:
+            total = int(r.headers.get('Content-Length') or 0)
+            done = 0
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    return None
+                block = r.read(chunk)
+                if not block:
+                    break
+                fh.write(block)
+                done += len(block)
+                if progress:
+                    progress(done, total)
+        if total and done != total:
+            raise RuntimeError(f'the download stopped at {done} of {total} bytes, so the model was not saved')
+        os.replace(part, path)
+        return path
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
 
 def cell_outlines(labels):
     from scipy import ndimage
