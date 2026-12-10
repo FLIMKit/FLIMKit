@@ -286,6 +286,7 @@ class _UIBuilder:
         help_menu.add_command(label='View Error Logs', command=self._menu_view_error_logs)
         help_menu.add_command(label='Export Error Logs', command=self._menu_export_error_logs)
         self.root.after(800, self._maybe_prompt_user_plugins)
+        self.root.after(3000, self._refresh_addon_list)
         self.root.after(2000, self._remove_update_backup)
     _RECENT_FILE = os.path.join(os.path.expanduser('~'), '.flimkit', 'recent.json')
     _MAX_RECENT = 10
@@ -907,12 +908,22 @@ Anthropic's Claude AI assisted with parts of the GUI implementation.
         return '\n'.join(lines)
 
     def _fill_addons_menu(self, menu):
-        from flimkit.plugins.addons import ADDONS, installed_version
+        from flimkit.plugins.addons import addon_list, installed_version
         menu.delete(0, 'end')
-        for dist, label in ADDONS:
+        for dist, label in addon_list():
             version = installed_version(dist)
             text = f'Update {label} ({version} installed)' if version else f'Install {label}'
             menu.add_command(label=text, command=lambda d=dist: self._menu_install_addon(d))
+
+    def _refresh_addon_list(self):
+        import threading
+        from flimkit.plugins.addons import refresh_addon_list
+        def work():
+            try:
+                refresh_addon_list()
+            except Exception as e:
+                print(f'[Plugins] could not update the add-on list, using the saved one: {e}')
+        threading.Thread(target=work, daemon=True).start()
 
     def _menu_install_addon(self, dist):
         from flimkit import plugins

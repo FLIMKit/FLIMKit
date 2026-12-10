@@ -6,6 +6,11 @@ from flimkit.plugins import addons
 WHEEL = b'pretend wheel bytes'
 
 
+@pytest.fixture(autouse=True)
+def no_saved_list(monkeypatch, tmp_path):
+    monkeypatch.setattr(addons, '_cache_path', lambda: str(tmp_path / 'no_saved_list.json'))
+
+
 def _pypi(monkeypatch, version='0.9.2', data=WHEEL, sha=None, filename=None):
     filename = filename or f'flimkit_bridge-{version}-py3-none-any.whl'
     listing = {'info': {'version': version}, 'releases': {version: [
@@ -59,6 +64,53 @@ def test_downloads_must_be_https():
 
 def test_nothing_installed_reads_as_none(tmp_path):
     assert addons.installed_version('flimkit-web-ui', folder=str(tmp_path)) is None
+
+
+def test_only_flimkit_packages_with_a_label_are_kept():
+    data = {'addons': [
+        {'package': 'flimkit-bridge', 'label': 'Bridge'},
+        {'package': 'requests', 'label': 'Not ours'},
+        {'package': 'flimkit-x; rm -rf', 'label': 'Bad name'},
+        {'package': 'flimkit-mufle'},
+        'flimkit-web-ui',
+    ]}
+    assert addons.parse_addon_list(data) == (('flimkit-bridge', 'Bridge'),)
+    assert addons.parse_addon_list(['flimkit-bridge']) == ()
+
+
+def test_the_built_in_list_is_used_without_a_saved_one(tmp_path):
+    assert addons.addon_list(cache=str(tmp_path / 'missing.json')) == addons.ADDONS
+    broken = tmp_path / 'broken.json'
+    broken.write_text('{not json')
+    assert addons.addon_list(cache=str(broken)) == addons.ADDONS
+
+
+def test_a_fetched_list_is_saved_and_used(monkeypatch, tmp_path):
+    cache = str(tmp_path / 'addons.json')
+    listing = {'addons': [{'package': 'flimkit-newthing', 'label': 'New thing'}]}
+    monkeypatch.setattr(addons, '_fetch', lambda url, timeout=30: json.dumps(listing).encode())
+    assert addons.refresh_addon_list(cache=cache) == (('flimkit-newthing', 'New thing'),)
+    assert addons.addon_list(cache=cache) == (('flimkit-newthing', 'New thing'),)
+
+
+def test_an_empty_fetched_list_keeps_the_saved_one(monkeypatch, tmp_path):
+    cache = tmp_path / 'addons.json'
+    cache.write_text(json.dumps({'addons': [{'package': 'flimkit-bridge', 'label': 'Bridge'}]}))
+    monkeypatch.setattr(addons, '_fetch', lambda url, timeout=30: b'{"addons": []}')
+    with pytest.raises(ValueError, match='no usable'):
+        addons.refresh_addon_list(cache=str(cache))
+    assert addons.addon_list(cache=str(cache)) == (('flimkit-bridge', 'Bridge'),)
+
+
+def test_a_package_from_the_fetched_list_can_be_installed(monkeypatch, tmp_path):
+    cache = tmp_path / 'addons.json'
+    cache.write_text(json.dumps({'addons': [{'package': 'flimkit-bridge', 'label': 'Bridge'}]}))
+    monkeypatch.setattr(addons, '_cache_path', lambda: str(cache))
+    _pypi(monkeypatch)
+    version, _ = addons.install_addon('flimkit-bridge', folder=str(tmp_path / 'plugins'))
+    assert version == '0.9.2'
+    with pytest.raises(ValueError, match='not one of'):
+        addons.install_addon('flimkit-mufle', folder=str(tmp_path / 'plugins'))
 
 
 def test_the_menu_lists_every_add_on(monkeypatch, tmp_path):
