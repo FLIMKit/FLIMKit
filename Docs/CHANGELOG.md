@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- File > Preferences > Files has a Download Cellpose model button with a progress bar, so the 1.2 GB Cellpose-SAM model can be fetched ahead of time instead of on the first Segment Cells or cell mask run, where the only sign of progress was in the log. It goes to the folder Cellpose itself uses, `~/.cellpose/models`, and the download checks HTTPS certificates.
+
+### Fixed
+- Segment Cells and the cell mask failed in the compiled 0.16.0 app with "operator torchvision::nms does not exist". torchvision loads its compiled operators from a file next to its package rather than by import, so the app build left that file out. The build now bundles it, and a frozen test app ran a Cellpose-SAM segmentation with it.
+
 ## [0.16.0] - 2026-12-09
 
 ### Added
